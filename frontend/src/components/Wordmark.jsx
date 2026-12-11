@@ -4,13 +4,9 @@ export function Wordmark() {
   return (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+        <i /><i /><i />
       </span>
-      <span>
-        East Bank<small>MINI-GRID</small>
-      </span>
+      <span>SolarVend<small>MINI-GRID BILLING</small></span>
     </div>
   )
 }
