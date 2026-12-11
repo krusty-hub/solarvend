@@ -15,14 +15,34 @@ SITES = (
 )
 
 
+def migrate():
+    """Apply Alembic migrations.
+
+    A database created by the old schema-file setup already has the
+    baseline tables but no alembic_version row. Stamp it at head
+    instead of trying to recreate tables. Fresh databases upgrade
+    normally. See README, Database migrations.
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config("alembic.ini")
+    with psycopg.connect(DATABASE_URL) as db:
+        has_meters = db.execute("SELECT to_regclass('meters')").fetchone()[0]
+        has_version = db.execute("SELECT to_regclass('alembic_version')").fetchone()[0]
+    if has_meters and not has_version:
+        command.stamp(cfg, "head")
+    else:
+        command.upgrade(cfg, "head")
+
+
 def setup():
-    for binary in ("mosquitto", "mosquitto_passwd"):
-        if not shutil.which(binary):
-            raise SystemExit(f"Install {binary} before running setup.")
+    if not shutil.which("mosquitto_passwd"):
+        raise SystemExit("Install mosquitto_passwd before running setup.")
     LOCAL.mkdir(mode=0o700, exist_ok=True)
     config_path = LOCAL / "config.json"
+    migrate()
     with psycopg.connect(DATABASE_URL) as db:
-        db.execute(Path("grid/schema.sql").read_text())
         data = config() if config_path.exists() else {
             "session_key": secrets.token_hex(32),
             "broker_key": secrets.token_hex(24),
@@ -66,7 +86,7 @@ def setup():
                     f"topic read {topic}/ack", f"topic read {topic}/cmd"])
     (LOCAL / "acl").write_text("\n".join(acl) + "\n")
     (LOCAL / "mosquitto.conf").write_text(
-        f"listener {MQTT_PORT} 127.0.0.1\nallow_anonymous false\nuse_username_as_clientid true\n"
+        f"listener {MQTT_PORT} 127.0.0.1\nallow_anonymous false\n"
         f"password_file {passwd}\nacl_file {LOCAL / 'acl'}\n"
     )
     firmware = Path("wokwi/grid_meter")
