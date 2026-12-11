@@ -1,117 +1,94 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
-import { api, usePoll } from './api'
-import { menus } from './utils'
+import { api, post } from './api'
+import { STAFF_ROLES, roleLabel, staffMenu } from './utils'
 import { Wordmark } from './components/Wordmark'
 import { Login } from './components/Login'
-import { Summary } from './components/Summary'
-import { MeterChart } from './components/Chart'
-import { AlertList } from './components/AlertList'
-import { FeederTable, MeterTable, RenameMeter } from './components/MeterTable'
-import { Ledger, TopUp } from './components/CustomerViews'
-import { Tariffs } from './components/Tariffs'
+import { AlertsPage, Dashboard } from './components/Dashboard'
+import { MetersPage } from './components/Meters'
+import { RegistryPage } from './components/Registry'
+import { IntegrationsPage, ReportsPage, TariffsPage, UsersPage } from './components/Admin'
+import { AgentWorkspace, CustomerWorkspace } from './components/Workspaces'
 
-function Workspace({ role, onLogout }) {
-  const [page, setPage] = useState(menus[role][0])
-  const [selection, setSelection] = useState('M001')
+const TITLES = {
+  Dashboard: 'Grid overview',
+  Meters: 'Meters',
+  Alerts: 'Alerts',
+  Registry: 'Registry',
+  Tariffs: 'Tariffs',
+  Users: 'Users',
+  Reports: 'Reports and adjustments',
+  Integrations: 'Integrations',
+  Agent: 'Agent workspace',
+  Customer: 'My account',
+}
+
+function menuFor(user) {
+  if (STAFF_ROLES.includes(user.role)) return staffMenu
+  if (user.role === 'agent') return ['Agent']
+  if (user.role === 'customer') return ['Customer']
+  return []
+}
+
+function Workspace({ user, onLogout }) {
+  const menu = menuFor(user)
+  const [page, setPage] = useState(menu[0])
   const [logoutError, setLogoutError] = useState('')
-  const customer = role === 'customer'
-  const [meters, meterError, refreshMeters] = usePoll('/meters')
-  const [alerts, alertError, refresh] = usePoll(customer ? null : '/alerts')
-  const issues = alerts.filter(item => !item.resolved_at)
-  const meter = meters.find(item => item.id === selection)
-  const canResolve = role === 'technician' || role === 'admin'
+  const staff = STAFF_ROLES.includes(user.role)
+
+  async function logout() {
+    try {
+      await post('/v1/auth/logout', {})
+      onLogout()
+    } catch (err) {
+      setLogoutError(err.message)
+    }
+  }
 
   return (
     <div className="workspace">
       <aside>
         <Wordmark />
         <nav aria-label="Workspace pages">
-          {menus[role].map(item => (
+          {menu.map(item => (
             <button key={item} aria-current={item === page ? 'page' : undefined} onClick={() => setPage(item)}>
-              {item}
+              {item === 'Agent' ? 'Agent workspace' : item === 'Customer' ? 'My account' : item}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <span className="role">{role} workspace</span>
-          <button
-            onClick={async () => {
-              try {
-                await api('/session', { method: 'DELETE' })
-                onLogout()
-              } catch (err) {
-                setLogoutError(err.message)
-              }
-            }}
-          >
-            Sign out
-          </button>
+          <span className="role">{user.name || user.email}</span>
+          <span className="role">{roleLabel(user.role)} workspace</span>
+          <button onClick={logout}>Sign out</button>
           {logoutError && <span role="alert">{logoutError}</span>}
         </div>
       </aside>
       <div className="content">
         <header className="top">
-          <span>
-            East Bank / <strong>{page}</strong>
-          </span>
-          <span className="environment">
-            <i /> Local simulator
-          </span>
+          <span>SolarVend / <strong>{TITLES[page] || page}</strong></span>
+          <span className="environment"><i /> {user.email}</span>
         </header>
         <main>
           <div className="title">
-            <div className="context">{customer ? 'CUSTOMER ACCOUNT' : 'OPERATIONS'}</div>
-            <h1>{page === 'Overview' ? 'Grid overview' : page === 'Meters' ? 'Meters and feeders' : page}</h1>
+            <div className="context">{staff ? 'OPERATIONS' : user.role === 'agent' ? 'AGENT' : 'CUSTOMER ACCOUNT'}</div>
+            <h1>{TITLES[page] || page}</h1>
           </div>
-          {(meterError || alertError) && (
+          {!menu.length && (
             <p role="alert" className="error">
-              {meterError || alertError}
+              Your account role ({roleLabel(user.role)}) does not have a workspace yet. Contact your operator admin.
             </p>
           )}
-          {['Overview', 'My meter'].includes(page) && (
-            <>
-              <Summary meters={meters.filter(item => item.id.startsWith('M'))} issues={issues} customer={customer} />
-              {customer && meter && (!meter.online || meter.balance <= 5000000) && (
-                <p role="status" className="notice">
-                  {!meter.online ? 'Your meter is currently offline. ' : ''}
-                  {meter.balance <= 5000000 ? 'Your prepaid credit is low. ' : ''}
-                  {meter.balance <= 5000000 && (
-                    <button className="meter-link" onClick={() => setPage('Top up')}>
-                      Top up now
-                    </button>
-                  )}
-                </p>
-              )}
-              <div className={customer ? '' : 'overview-grid'}>
-                <MeterChart meter={meter} />
-                {!customer && <AlertList items={issues.slice(0, 4)} compact />}
-              </div>
-              {!customer && (
-                <FeederTable
-                  meters={meters}
-                  onSelect={id => {
-                    setSelection(id)
-                    setPage('Meters')
-                  }}
-                />
-              )}
-            </>
-          )}
-          {page === 'Meters' && (
-            <>
-              <MeterTable meters={meters} selected={selection} onSelect={setSelection} />
-              <MeterChart meter={meter} />
-              {role === 'admin' && meter && <RenameMeter key={meter.id} meter={meter} refresh={refreshMeters} />}
-            </>
-          )}
-          {['Alerts', 'Tickets'].includes(page) && (
-            <AlertList items={alerts} canResolve={canResolve} refresh={refresh} />
-          )}
-          {page === 'Top up' && <TopUp onSuccess={refreshMeters} />}
-          {page === 'Transactions' && <Ledger />}
-          {page === 'Tariffs' && <Tariffs />}
+          {page === 'Dashboard' && <Dashboard />}
+          {page === 'Meters' && <MetersPage />}
+          {page === 'Alerts' && <AlertsPage />}
+          {page === 'Registry' && <RegistryPage user={user} />}
+          {page === 'Tariffs' && <TariffsPage />}
+          {page === 'Users' && <UsersPage />}
+          {page === 'Reports' && <ReportsPage />}
+          {page === 'Integrations' && <IntegrationsPage />}
+          {page === 'Agent' && <AgentWorkspace />}
+          {page === 'Customer' && <CustomerWorkspace user={user} />}
         </main>
       </div>
     </div>
@@ -119,21 +96,27 @@ function Workspace({ role, onLogout }) {
 }
 
 function App() {
-  const [role, setRole] = useState(undefined)
+  const [user, setUser] = useState(undefined)
+  const [bootError, setBootError] = useState('')
   useEffect(() => {
-    api('/session')
-      .then(data => setRole(data.role))
-      .catch(() => setRole(null))
+    api('/v1/auth/me')
+      .then(data => setUser(data.user))
+      .catch(err => {
+        setUser(null)
+        if (err.status && err.status !== 401) setBootError(err.message)
+      })
   }, [])
 
-  if (role === undefined) {
+  if (user === undefined) return <div className="boot" role="status">Loading SolarVend...</div>
+  if (!user) {
     return (
-      <div className="boot" role="status">
-        Connecting to East Bank…
-      </div>
+      <>
+        {bootError && <p role="alert" className="error boot">{bootError}</p>}
+        <Login onLogin={setUser} />
+      </>
     )
   }
-  return role ? <Workspace role={role} onLogout={() => setRole(null)} /> : <Login onLogin={setRole} />
+  return <Workspace key={user.id} user={user} onLogout={() => setUser(null)} />
 }
 
 createRoot(document.getElementById('root')).render(<App />)

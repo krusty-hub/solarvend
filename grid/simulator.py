@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
-from .config import LOCAL, MQTT_HOST, MQTT_PORT, ROOT, config, signed, valid
+from .config import ENV, LOCAL, MQTT_HOST, MQTT_PORT, ROOT, config, signed, valid
 
 
 class Device:
@@ -92,14 +92,33 @@ def record(db, devices, elapsed, interval, scenario):
         ma = round(delta * 3600 * 1_000_000 / (interval * mv))
         seq, wh = state["seq"] + 1, state["wh"] + delta
         payload = signed(devices[name].key,
-                         {"seq": seq, "ts": ts, "wh": wh, "mv": mv, "ma": ma,
-                          "relay_version": state["version"]})
+                         {"schema_version": 1, "seq": seq, "ts": ts, "wh": wh,
+                          "mv": mv, "ma": ma, "relay_version": state["version"],
+                          "power_w": round(mv * ma / 1_000_000), "tamper": False,
+                          "relay_on": bool(state["relay"]), "firmware": "simulator"})
         db.execute("UPDATE device SET seq=?, wh=? WHERE id=?", (seq, wh, name))
         db.execute("INSERT INTO pending VALUES(?,?,?)", (name, seq, json.dumps(payload)))
     db.commit()
+    # Demo site health feed: PV, battery, inverter for the demo tenant.
+    data = config()
+    site_key = (data.get("site_keys") or {}).get(str(data.get("site_id")))
+    feeder_device = devices.get("F01")
+    if site_key and feeder_device and feeder_device.client.is_connected():
+        hour = datetime.now(timezone.utc).hour
+        pv_w = max(0, int(8000 * math.sin(max(0, hour - 6) / 12 * math.pi)))
+        site_payload = signed(site_key, {
+            "schema_version": 1, "seq": int(time.time()), "ts": ts,
+            "pv_w": pv_w, "pv_wh": pv_w * 6, "battery_soc": 72,
+            "battery_mv": 51200, "inverter_status": "online",
+            "load_w": sum(increments.values()) * 12, "diesel_seconds": 0})
+        feeder_device.client.publish(
+            f"grid/{data.get('operator_id')}/{data.get('site_id')}/site/telemetry",
+            json.dumps(site_payload), qos=1)
 
 
 def run(count, interval):
+    if ENV == "production":
+        raise SystemExit("Simulator refuses to run in production, demo tenant only")
     with sqlite3.connect(LOCAL / "simulator.sqlite3") as db:
         db.row_factory = sqlite3.Row
         db.executescript("""

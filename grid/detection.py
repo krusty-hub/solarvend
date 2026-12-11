@@ -1,13 +1,22 @@
+"""Alert rules on realistic intervals: meter offline, feeder fault,
+feeder loss, low balance, low battery, tamper passthrough."""
 from collections import defaultdict
+
+OFFLINE_MINUTES = 10
+WINDOW_MINUTES = 30
 
 
 def classify(feeder, children):
     if not children:
         return []
     quiet = [meter for meter in children if meter["offline"]]
-    if len(quiet) == len(children) or sum(meter["low_voltage"] for meter in children) >= len(children) * .8:
-        return [(feeder["id"], "feeder_fault", "Feeder-wide loss of telemetry or low voltage")]
-    events = [(meter["id"], "meter_offline", "Telemetry missing while other meters on the feeder are active")
+    if len(quiet) == len(children) or sum(
+        meter["low_voltage"] for meter in children
+    ) >= len(children) * .8:
+        return [(feeder["id"], "feeder_fault",
+                 "Feeder-wide loss of telemetry or low voltage")]
+    events = [(meter["id"], "meter_offline",
+               "Telemetry missing while other meters on the feeder are active")
               for meter in quiet]
     if not quiet and not feeder["offline"] and all(
         meter["covered"] for meter in [feeder, *children]
@@ -20,52 +29,97 @@ def classify(feeder, children):
     return events
 
 
+def _open_alert(db, meter_id, kind, detail, operator_id=None, site_id=None,
+                customer_id=None, severity="warning"):
+    existing = db.execute(
+        """SELECT id FROM alerts WHERE kind=%s AND cleared_at IS NULL
+             AND resolved_at IS NULL
+             AND ((%s IS NOT NULL AND meter_id=%s)
+                  OR (%s IS NULL AND site_id=%s))""",
+        (kind, meter_id, meter_id, meter_id, site_id),
+    ).fetchone()
+    if existing:
+        return False
+    db.execute(
+        """INSERT INTO alerts(meter_id,kind,detail,operator_id,site_id,customer_id,severity)
+           VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (meter_id, kind, detail, operator_id, site_id, customer_id, severity),
+    )
+    return True
+
+
 def scan(db):
-    # Use two common windows so a single spike does not create a theft alert.
-    rows = db.execute("""
-        WITH windows AS (
-          SELECT meter_id,
-            max(wh)-min(wh) AS energy,
-            max(recorded_at)-min(recorded_at) >= interval '19 seconds' AS covered,
-            count(*) FILTER (WHERE voltage_mv < 190000) >= 3 AS low_voltage,
-            recorded_at > now() - interval '30 seconds' AS recent
-          FROM readings
-          WHERE recorded_at BETWEEN now()-interval '60 seconds' AND now()
-          GROUP BY meter_id, recent
-        )
-        SELECT m.id, m.feeder, m.kind, m.last_seen < now()-interval '20 seconds' AS offline,
-               w.energy, w.covered, w.low_voltage, w.recent
-          FROM meters m LEFT JOIN windows w ON m.id=w.meter_id
-         WHERE m.last_seen IS NOT NULL
-    """).fetchall()
-    grouped = defaultdict(dict)
-    for row in rows:
-        meter = grouped[row["feeder"]].setdefault(row["id"], {})
-        meter[row["recent"]] = row
     active = set()
-    for feeder, members in grouped.items():
-        if feeder not in members:
+    rows = db.execute(
+        """WITH windows AS (
+             SELECT meter_id, max(wh)-min(wh) AS energy,
+               max(recorded_at)-min(recorded_at) >= interval '25 minutes' AS covered,
+               count(*) FILTER (WHERE voltage_mv < 190000) >= 3 AS low_voltage,
+               bool_or(tamper) AS tamper
+             FROM readings
+             WHERE recorded_at BETWEEN now()-interval '30 minutes' AND now()
+             GROUP BY meter_id)
+           SELECT m.id, m.feeder, m.feeder_id, m.kind, m.operator_id, m.site_id,
+                  m.customer_id, m.balance,
+                  coalesce(m.last_seen < now()-interval '10 minutes', false) AS offline,
+                  w.energy, coalesce(w.covered,false) AS covered,
+                  coalesce(w.low_voltage,false) AS low_voltage,
+                  coalesce(w.tamper,false) AS tamper
+             FROM meters m LEFT JOIN windows w ON m.id=w.meter_id
+            WHERE m.last_seen IS NOT NULL AND m.status='active'"""
+    ).fetchall()
+    by_id = {row["id"]: row for row in rows}
+    grouped = defaultdict(list)
+    for row in rows:
+        if row["kind"] == "customer" and row["feeder"]:
+            grouped[row["feeder"]].append(row)
+    for feeder_id, children in grouped.items():
+        feeder = by_id.get(feeder_id)
+        if feeder is None:
             continue
-
-        def window(recent):
-            samples = []
-            for variants in members.values():
-                row = variants.get(recent)
-                if row is None:
-                    row = {**next(iter(variants.values())), "covered": False, "low_voltage": False}
-                samples.append({**row, "low_voltage": bool(row["low_voltage"])})
-            return classify(next(m for m in samples if m["id"] == feeder),
-                            [m for m in samples if m["kind"] == "customer"])
-
-        previous = {(meter, kind) for meter, kind, _ in window(False)}
-        for meter, kind, detail in window(True):
-            if kind == "suspected_theft" and (meter, kind) not in previous:
-                continue
-            active.add((meter, kind))
-            db.execute("""INSERT INTO alerts(meter_id,kind,detail) VALUES(%s,%s,%s)
-                          ON CONFLICT DO NOTHING""", (meter, kind, detail))
+        for meter_id, kind, detail in classify(feeder, children):
+            target = by_id[meter_id]
+            active.add((meter_id, kind))
+            _open_alert(db, meter_id, kind, detail, target["operator_id"],
+                        target["site_id"], target["customer_id"],
+                        "critical" if kind == "feeder_fault" else "warning")
+    for row in rows:
+        if row["tamper"]:
+            active.add((row["id"], "tamper"))
+            _open_alert(db, row["id"], "tamper", "Meter reported a tamper flag",
+                        row["operator_id"], row["site_id"], row["customer_id"],
+                        "critical")
+        if row["kind"] == "customer":
+            plan = db.execute(
+                """SELECT low_balance_kobo FROM tariff_plans
+                   WHERE operator_id=%s AND effective_from<=now()
+                   ORDER BY effective_from DESC LIMIT 1""", (row["operator_id"],),
+            ).fetchone()
+            threshold = (plan["low_balance_kobo"] * 1000) if plan else 50_000_000
+            if row["balance"] < threshold:
+                active.add((row["id"], "low_balance"))
+                _open_alert(db, row["id"], "low_balance",
+                            "Customer balance is below the low balance threshold",
+                            row["operator_id"], row["site_id"], row["customer_id"])
+    sites = db.execute(
+        """SELECT DISTINCT ON (sr.site_id) sr.site_id, sr.battery_soc, s.operator_id
+           FROM site_readings sr JOIN sites s ON s.id=sr.site_id
+           ORDER BY sr.site_id, sr.recorded_at DESC"""
+    ).fetchall()
+    for site in sites:
+        if site["battery_soc"] is not None and site["battery_soc"] < 20:
+            active.add((None, "low_battery", site["site_id"]))
+            _open_alert(db, None, "low_battery",
+                        f"Battery state of charge is {site['battery_soc']} percent",
+                        site["operator_id"], site["site_id"], severity="critical")
     for alert in db.execute(
-        "SELECT id,meter_id,kind FROM alerts WHERE cleared_at IS NULL"
+        "SELECT id,meter_id,kind,site_id FROM alerts WHERE cleared_at IS NULL"
     ).fetchall():
-        if (alert["meter_id"], alert["kind"]) not in active:
+        key = (alert["meter_id"], alert["kind"]) if alert["meter_id"] else (
+            None, alert["kind"], alert["site_id"])
+        if key not in active and alert["kind"] in (
+            "meter_offline", "feeder_fault", "suspected_theft", "tamper",
+            "low_balance", "low_battery",
+        ):
             db.execute("UPDATE alerts SET cleared_at=now() WHERE id=%s", (alert["id"],))
+    return active

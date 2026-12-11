@@ -44,6 +44,10 @@ jobs:
           alembic upgrade head
       - name: Tests (database test runs against PostgreSQL)
         run: python -m unittest discover -s tests -v
+      - name: Backup and restore round trip
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          scripts/test_backup_restore.sh
 
   frontend:
     runs-on: ubuntu-24.04
