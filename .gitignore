@@ -1,5 +1,6 @@
 .venv/
 .local/
+.env
 __pycache__/
 .pytest_cache/
 frontend/node_modules/
@@ -7,3 +8,4 @@ frontend/dist/
 wokwi/grid_meter/secrets.h
 wokwi/build/
 wokwi/grid_meter/build/
+*.sqlite3

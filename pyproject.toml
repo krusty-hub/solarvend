@@ -1,0 +1,7 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# Light gate for Phase 0: real errors and unused imports, not style wars.
+select = ["E9", "F"]
