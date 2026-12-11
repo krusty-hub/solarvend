@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
-from .config import LOCAL, MQTT_PORT, ROOT, config, signed, valid
+from .config import LOCAL, MQTT_HOST, MQTT_PORT, ROOT, config, signed, valid
 
 
 class Device:
@@ -26,7 +26,7 @@ class Device:
         self.client.username_pw_set(name, key)
         self.client.on_connect = self.connected
         self.client.on_message = self.received
-        self.client.connect_async("127.0.0.1", MQTT_PORT)
+        self.client.connect_async(MQTT_HOST, MQTT_PORT)
         self.client.loop_start()
 
     def connected(self, client, userdata, flags, reason_code, properties):
