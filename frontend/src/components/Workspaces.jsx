@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react'
-import { itemsOf, post, qs, useFetch } from '../api'
+import { featureOf, isComingSoon, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { formBody, newReference, ngn, ngnKobo, recordName, seen, toKobo, volt } from '../utils'
-import { KeyValues, Notice, Pagination, Panel, RecordTable, State, Stats, useNotice } from './common'
+import { ComingSoon, KeyValues, Notice, Pagination, Panel, RecordTable, State, Stats, useNotice } from './common'
 import { Signal } from './Wordmark'
 
 function checkoutUrl(result) {
@@ -18,6 +18,9 @@ export function CustomerWorkspace({ user }) {
   const [busy, setBusy] = useState('')
   const pending = useRef(null)
   const data = workspace.data
+  const features = useFeatures()
+  const checkoutSoon = isComingSoon(features, 'paystack_checkout') && !data?.is_demo
+  const virtualSoon = isComingSoon(features, 'paystack_virtual_accounts')
   const virtual = data?.virtual_account
   const hasVirtual = Boolean(virtual?.account_number)
 
@@ -75,7 +78,9 @@ export function CustomerWorkspace({ user }) {
       <Stats entries={[
         ['Available credit', ngn(data.balance), 'Prepaid balance across your account'],
         ['Meters', meters.length, meters.filter(meter => meter.online).length + ' online right now'],
-        ['Payment mode', data.payment_mode || 'Not set', 'How top-ups are processed'],
+        ['Payment mode',
+          data.is_demo ? 'Demo' : checkoutSoon ? 'Coming soon' : data.payment_mode || 'Not set',
+          data.is_demo ? 'Demo tenant top-ups, no real money' : 'How top-ups are processed'],
       ]} />
       <Notice status={status} />
       <div className="form-grid">
@@ -108,13 +113,18 @@ export function CustomerWorkspace({ user }) {
         <div className="stack">
           <Panel title="Top up" sub="Add prepaid credit to your account">
             <form className="panel-body" onSubmit={topup}>
+              {!data.is_demo && <ComingSoon feature={featureOf(features, 'paystack_checkout')} />}
+              {data.is_demo && <p>Demo tenant: top-ups add test credit instantly, no real money moves.</p>}
               <label>Amount (NGN)
-                <input name="amount" type="number" min="1" step="0.01" defaultValue="1000" required />
+                <input name="amount" type="number" min="1" step="0.01" defaultValue="1000" required disabled={checkoutSoon} />
               </label>
               <label>Email
-                <input name="email" type="email" defaultValue={user.email || ''} required />
+                <input name="email" type="email" defaultValue={user.email || ''} required disabled={checkoutSoon} />
               </label>
-              <button className="primary" disabled={busy === 'topup'}>{busy === 'topup' ? 'Processing...' : 'Continue to payment'}</button>
+              <button className="primary" disabled={busy === 'topup' || checkoutSoon}>
+                {checkoutSoon ? 'Coming soon' : busy === 'topup' ? 'Processing...' : 'Continue to payment'}
+              </button>
+              {checkoutSoon && <p>An agent can still sell you a cash top-up.</p>}
             </form>
           </Panel>
           <Panel title="Pay by bank transfer" sub="Virtual account for direct transfers">
@@ -126,9 +136,12 @@ export function CustomerWorkspace({ user }) {
                 </>
               ) : (
                 <>
-                  <p>No virtual account has been issued for your account yet, so bank transfer top-up is not available. You can request one below, or top up by card instead.</p>
-                  <button disabled={busy === 'virtual'} onClick={requestVirtual}>
-                    {busy === 'virtual' ? 'Requesting...' : 'Request a virtual account'}
+                  <ComingSoon feature={featureOf(features, 'paystack_virtual_accounts')} />
+                  <p>{virtualSoon
+                    ? 'Bank transfer top-up switches on once virtual accounts are enabled. Until then, top up through an agent.'
+                    : 'No virtual account has been issued for your account yet. Request one below.'}</p>
+                  <button disabled={busy === 'virtual' || virtualSoon} onClick={requestVirtual}>
+                    {virtualSoon ? 'Coming soon' : busy === 'virtual' ? 'Requesting...' : 'Request a virtual account'}
                   </button>
                 </>
               )}

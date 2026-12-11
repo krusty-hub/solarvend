@@ -16,6 +16,30 @@ export function Panel({ title, sub, actions, children }) {
   )
 }
 
+// Badge plus plain reason for an integration that is not switched on
+// yet. Renders a test-mode badge when available in test mode, and
+// nothing when fully available or status is still loading.
+export function ComingSoon({ feature }) {
+  if (!feature) return null
+  if (feature.status === 'coming_soon') {
+    return (
+      <p className="coming-soon" role="status">
+        <span className="coming-soon-badge">Coming soon</span>
+        <span>{feature.reason}</span>
+      </p>
+    )
+  }
+  if (feature.mode === 'test') {
+    return (
+      <p className="coming-soon" role="status">
+        <span className="coming-soon-badge test">Test mode</span>
+        <span>{feature.reason}</span>
+      </p>
+    )
+  }
+  return null
+}
+
 export function State({ loading, error, status, empty, emptyText, reload, children }) {
   if (loading) return <p className="empty" role="status">Loading...</p>
   if (error) {

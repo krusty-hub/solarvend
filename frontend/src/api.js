@@ -86,3 +86,14 @@ export const qs = params => {
 }
 
 export const itemsOf = data => (Array.isArray(data) ? data : data?.items || [])
+
+// Integration status from GET /v1/features. While loading or on error,
+// features is null and callers should not disable anything yet.
+export function useFeatures() {
+  const { data } = useFetch('/v1/features')
+  return data?.features || null
+}
+
+export const featureOf = (features, name) => features?.[name] || null
+export const isComingSoon = (features, name) =>
+  featureOf(features, name)?.status === 'coming_soon'

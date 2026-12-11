@@ -8,7 +8,7 @@ import { Login } from './components/Login'
 import { AlertsPage, Dashboard } from './components/Dashboard'
 import { MetersPage } from './components/Meters'
 import { RegistryPage } from './components/Registry'
-import { ReportsPage, TariffsPage, UsersPage } from './components/Admin'
+import { IntegrationsPage, ReportsPage, TariffsPage, UsersPage } from './components/Admin'
 import { AgentWorkspace, CustomerWorkspace } from './components/Workspaces'
 
 const TITLES = {
@@ -19,6 +19,7 @@ const TITLES = {
   Tariffs: 'Tariffs',
   Users: 'Users',
   Reports: 'Reports and adjustments',
+  Integrations: 'Integrations',
   Agent: 'Agent workspace',
   Customer: 'My account',
 }
@@ -85,6 +86,7 @@ function Workspace({ user, onLogout }) {
           {page === 'Tariffs' && <TariffsPage />}
           {page === 'Users' && <UsersPage />}
           {page === 'Reports' && <ReportsPage />}
+          {page === 'Integrations' && <IntegrationsPage />}
           {page === 'Agent' && <AgentWorkspace />}
           {page === 'Customer' && <CustomerWorkspace user={user} />}
         </main>

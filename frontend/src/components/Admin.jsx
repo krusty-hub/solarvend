@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
-import { itemsOf, post, qs, useFetch } from '../api'
+import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { ALL_ROLES, formBody, newReference, roleLabel, toKobo } from '../utils'
-import { IdSelect, KeyValues, Notice, Pagination, Panel, RecordTable, State, useNotice } from './common'
+import { ComingSoon, IdSelect, KeyValues, Notice, Pagination, Panel, RecordTable, State, useNotice } from './common'
 
 const NUMERIC_TARIFF = ['standard_rate', 'lifeline_rate', 'lifeline_wh_per_day', 'daily_charge_kobo',
   'peak_rate', 'peak_start_hour', 'peak_end_hour', 'grace_kobo', 'low_balance_kobo',
@@ -99,6 +99,7 @@ export function TariffsPage() {
 }
 
 export function UsersPage() {
+  const features = useFeatures()
   const operators = itemsOf(useFetch('/v1/operators' + qs({ page: 1, page_size: 100 })).data)
   const customers = itemsOf(useFetch('/v1/customers' + qs({ page: 1, page_size: 100 })).data)
   const agents = itemsOf(useFetch('/v1/agents' + qs({ page: 1, page_size: 100 })).data)
@@ -110,6 +111,9 @@ export function UsersPage() {
   return (
     <div className="form-grid">
       <Panel title="Invite a user" sub="The invite token is shown here once. Send it to the person through a channel you trust.">
+        <div className="panel-body">
+          <ComingSoon feature={featureOf(features, 'email_smtp')} />
+        </div>
         <form className="panel-body" onSubmit={async event => {
           event.preventDefault()
           const body = formBody(event.currentTarget)
@@ -270,5 +274,35 @@ export function ReportsPage() {
         </div>
       </div>
     </>
+  )
+}
+
+
+export function IntegrationsPage() {
+  const features = useFeatures()
+  const entries = features ? Object.values(features) : []
+  return (
+    <Panel title="Integrations" sub="External services switch on from server configuration, no code change needed">
+      {!features ? <p className="empty" role="status">Loading integration status...</p> : (
+        <ul className="integration-list">
+          {entries.map(feature => (
+            <li key={feature.name}>
+              <strong>{feature.label}</strong>
+              {feature.status === 'coming_soon'
+                ? <span className="coming-soon-badge">Coming soon</span>
+                : feature.mode === 'test'
+                  ? <span className="coming-soon-badge test">Test mode</span>
+                  : <span className="coming-soon-badge available">Available</span>}
+              <p>{feature.reason}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="panel-body">
+        <p>Agent cash vending, the wallet ledger, telemetry and in-app alerts work today.
+          Coming soon items activate when their provider approval lands and the server
+          environment is set. See the README for the exact variables.</p>
+      </div>
+    </Panel>
   )
 }

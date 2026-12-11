@@ -151,3 +151,13 @@ textarea:focus-visible { outline: 2px solid #307c58; outline-offset: 3px; }
 .button-link:hover { background: #eef4ea; }
 .chart .switch { margin-bottom: 8px; }
 @media (max-width: 510px) { .field-row { grid-template-columns: 1fr; } }
+
+.coming-soon { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: .86rem; }
+.coming-soon-badge { background: var(--warm); color: #4a3418; border-radius: 999px; padding: .18rem .6rem; font: 700 .7rem var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.coming-soon-badge.test { background: #d9e8dc; color: #1e4d36; }
+.coming-soon-badge.available { background: #d9e8dc; color: #1e4d36; }
+.integration-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.integration-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--line); }
+.integration-list li:first-child { border-top: 0; }
+.integration-list strong { min-width: 220px; }
+.integration-list p { flex: 1 1 260px; font-size: .86rem; }

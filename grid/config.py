@@ -23,6 +23,11 @@ PAYSTACK_SECRET = os.environ.get("PAYSTACK_SECRET_KEY") or os.environ.get(
     "PAYSTACK_TEST_SECRET", ""
 )
 PAYSTACK_PUBLIC_KEY = os.environ.get("PAYSTACK_PUBLIC_KEY", "")
+# Dedicated Virtual Accounts need enablement on the Paystack account on
+# top of a key. Set true only after Paystack confirms enablement.
+PAYSTACK_VIRTUAL_ACCOUNTS_ENABLED = os.environ.get(
+    "PAYSTACK_VIRTUAL_ACCOUNTS_ENABLED", ""
+).strip().lower() in ("1", "true", "yes", "on")
 TERMII_API_KEY = os.environ.get("TERMII_API_KEY", "")
 TERMII_SENDER_ID = os.environ.get("TERMII_SENDER_ID", "")
 SMTP_HOST = os.environ.get("SMTP_HOST", "")

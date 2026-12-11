@@ -10,7 +10,7 @@ export const roleLabel = role => ({
   customer: 'Customer',
 }[role] || String(role || 'Unknown').replaceAll('_', ' '))
 
-export const staffMenu = ['Dashboard', 'Meters', 'Alerts', 'Registry', 'Tariffs', 'Users', 'Reports']
+export const staffMenu = ['Dashboard', 'Meters', 'Alerts', 'Registry', 'Tariffs', 'Users', 'Reports', 'Integrations']
 
 const money = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' })
 export const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium', timeZone: 'Africa/Lagos' })

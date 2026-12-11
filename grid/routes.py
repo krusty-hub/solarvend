@@ -15,6 +15,7 @@ from .auth import (
     create_session, current_user, public_user, revoke_session, scope_operator,
 )
 from .billing import credit
+from .features import coming_soon, feature_status, is_available
 from .config import APP_BASE_URL, PAYSTACK_SECRET, SESSION_COOKIE_SECURE
 from .ledger import audit
 from .models import (
@@ -58,6 +59,12 @@ def health():
     return {"ok": True, "service": "solarvend-api"}
 
 
+@router.get("/api/v1/features")
+def features():
+    """Public integration status. Status and reason only, no secrets."""
+    return {"features": feature_status()}
+
+
 @router.get("/ready")
 def ready(request: Request):
     try:
@@ -97,7 +104,7 @@ def logout(request: Request, response: Response, db: DB, user=Depends(current_us
 @router.post("/api/v1/auth/password-reset")
 def password_reset(body: PasswordReset, db: DB):
     if not email_configured():
-        raise HTTPException(503, "Email is not configured, ask your operator admin")
+        raise coming_soon("email_smtp")
     user = db.execute(
         "SELECT * FROM users WHERE lower(email)=lower(%s) AND is_active", (body.email,)
     ).fetchone()
@@ -534,8 +541,13 @@ def customer_workspace(db: DB, user=allow("customer")):
         "WHERE customer_id=%s", (user["customer_id"],),
     ).fetchone()
     balance = sum(row["balance"] for row in meter_rows)
+    operator = db.execute(
+        "SELECT is_demo FROM operators WHERE id=%s", (customer["operator_id"],)
+    ).fetchone()
     return {"customer": customer, "meters": meter_rows, "balance": balance,
-            "virtual_account": virtual, "payment_mode": provider_name()}
+            "virtual_account": virtual, "payment_mode": provider_name(),
+            "is_demo": bool(operator and operator["is_demo"]),
+            "features": feature_status()}
 
 
 @router.get("/api/v1/me/statement")
@@ -552,6 +564,13 @@ def request_virtual_account(db: DB, user=allow("customer")):
     customer = db.execute(
         "SELECT * FROM customers WHERE id=%s", (user["customer_id"],)
     ).fetchone()
+    existing = db.execute(
+        "SELECT * FROM virtual_accounts WHERE customer_id=%s "
+        "AND status='active' AND account_number IS NOT NULL",
+        (user["customer_id"],),
+    ).fetchone()
+    if existing is None and not is_available("paystack_virtual_accounts"):
+        raise coming_soon("paystack_virtual_accounts")
     virtual = ensure_virtual_account(db, customer)
     db.commit()
     return {"virtual_account": {key: virtual.get(key) for key in
@@ -568,8 +587,7 @@ def customer_topup(body: TopupIn, request: Request, db: DB, user=allow("customer
     is_demo = bool(operator and operator["is_demo"])
     if not PAYSTACK_SECRET:
         if not is_demo:
-            raise HTTPException(
-                503, "Payments are not configured for this operator")
+            raise coming_soon("paystack_checkout")
         db.execute(
             """INSERT INTO payments(reference,meter_id,amount_kobo,provider,operator_id,
                  customer_id,status,channel)

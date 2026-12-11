@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from .billing import SUBUNITS_PER_KOBO, credit, update_balance
 from .config import PAYSTACK_SECRET
+from .features import coming_soon
 from .ledger import audit, get_account, post_entry
 
 API = "https://api.paystack.co"
@@ -27,7 +28,7 @@ class PaystackClient:
 
     def call(self, method, path, payload=None):
         if not self.secret:
-            raise HTTPException(503, "Paystack is not configured")
+            raise coming_soon("paystack_checkout")
         data = json.dumps(payload).encode() if payload is not None else None
         request = ProviderRequest(
             API + path, data=data, method=method,
@@ -86,7 +87,8 @@ def ensure_virtual_account(db, customer, client=None):
         return existing
     client = client or PaystackClient()
     if not client.secret:
-        status, detail = "unavailable", "Paystack is not configured"
+        status, detail = "unavailable", ("Coming soon, Paystack activation "
+                                        "in progress")
         return _store_virtual_account(db, customer, status, detail)
     if not customer.get("email"):
         return _store_virtual_account(

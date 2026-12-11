@@ -21,7 +21,8 @@ def sms_configured():
 
 
 def send_sms(db, recipient, template, body, operator_id=None, opener=urlopen):
-    status, reference, detail = "unconfigured", "", "Termii not configured"
+    status, reference, detail = "unconfigured", "", (
+        "Coming soon, Termii sender ID approval in progress")
     if sms_configured() and recipient:
         payload = json.dumps({
             "api_key": TERMII_API_KEY, "to": recipient, "from": TERMII_SENDER_ID,
@@ -56,7 +57,8 @@ def email_configured():
 def send_email(recipient, subject, body):
     """Returns status dict. Unconfigured is explicit, never fake success."""
     if not email_configured():
-        return {"status": "unconfigured", "detail": "SMTP not configured"}
+        return {"status": "unconfigured",
+                "detail": "Coming soon, email delivery is not switched on yet"}
     message = EmailMessage()
     message["From"] = SMTP_FROM
     message["To"] = recipient

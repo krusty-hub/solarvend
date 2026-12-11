@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
-import { itemsOf, post, qs, useFetch } from '../api'
+import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { ngnKobo, when } from '../utils'
-import { Notice, Pagination, Panel, State, Stats, useNotice } from './common'
+import { ComingSoon, Notice, Pagination, Panel, State, Stats, useNotice } from './common'
 
 export function AlertRows({ items, onChanged }) {
   const [status, notice] = useNotice()
@@ -79,6 +79,7 @@ export function AlertRows({ items, onChanged }) {
 }
 
 export function Dashboard() {
+  const features = useFeatures()
   const { data, error, status, loading, reload } = useFetch('/v1/dashboard')
   if (loading || error) {
     return <Panel title="Grid overview"><State loading={loading} error={error} status={status} reload={reload} /></Panel>
@@ -101,7 +102,10 @@ export function Dashboard() {
               ['Load', health.load_w == null ? 'Not available' : Number(health.load_w).toLocaleString() + ' W', 'Inverter: ' + (health.inverter_status || 'unknown')],
             ]} />
           ) : (
-            <p className="empty">No site health telemetry is available yet. Connect site monitoring to see PV, battery and load here.</p>
+            <div className="panel-body">
+              <ComingSoon feature={featureOf(features, 'hardware_gateway')} />
+              <p>No site health telemetry yet. PV, battery and load appear here once a site gateway is connected.</p>
+            </div>
           )}
         </Panel>
         <Panel title="Recent alerts" sub="Latest items needing attention">
@@ -113,12 +117,16 @@ export function Dashboard() {
 }
 
 export function AlertsPage() {
+  const features = useFeatures()
   const [page, setPage] = useState(1)
   const pageSize = 20
   const { data, error, status, loading, reload } = useFetch('/v1/alerts' + qs({ page, page_size: pageSize }))
   const items = itemsOf(data)
   return (
     <Panel title="Alert queue" sub="Assign alerts to a user or resolve them with a note">
+      <div className="panel-body">
+        <ComingSoon feature={featureOf(features, 'sms_termii')} />
+      </div>
       <State loading={loading} error={error} status={status} reload={reload} empty={!items.length} emptyText="No alerts. The queue is clear.">
         <AlertRows items={items} onChanged={reload} />
         <Pagination page={page} total={data?.total ?? items.length} pageSize={pageSize} onPage={setPage} />

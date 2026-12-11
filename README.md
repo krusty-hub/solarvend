@@ -38,11 +38,31 @@ Real now:
   listener, health checks, structured logs, backup and restore scripts
   tested in CI, operator runbook (docs/runbook.md).
 
+## Coming soon, external activation
+
+Parts that depend on outside approval show a Coming soon state in the
+app and return a `coming_soon` API response. Nothing is faked, no
+account numbers, SMS, or emails are invented. Each item switches on
+by setting environment variables and restarting, no code change.
+Status is visible at `GET /api/v1/features` and on the Integrations
+page. No dates are promised for outside approvals.
+
+| Feature | Coming soon until | Switch on with |
+|---|---|---|
+| Paystack checkout top-up | Business activation complete | `PAYSTACK_SECRET_KEY` (a `sk_test_` key shows test mode, clearly labelled, no real money) |
+| Paystack virtual accounts | Business activation plus Dedicated Virtual Account enablement | `PAYSTACK_SECRET_KEY` and `PAYSTACK_VIRTUAL_ACCOUNTS_ENABLED=true` |
+| SMS alerts (Termii) | Sender ID approved | `TERMII_API_KEY` and `TERMII_SENDER_ID` |
+| Email invites and password reset | Mail account ready | `SMTP_HOST` and `SMTP_FROM` (plus `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` as needed) |
+| Real meter and inverter gateway | Phase 3 hardware integration | Not a config switch, gateway code lands in Phase 3 |
+
+Working today without any of the above: agent cash vending, wallet
+ledger, tariffs, telemetry, in-app alerts, invite tokens shared
+manually, and the demo tenant.
+
 External gates, not code gaps:
 
 - Paystack live mode needs a registered business and compliance
   documents, Dedicated Virtual Accounts must be enabled on the account.
-  Until then test keys only, virtual accounts report unavailable.
 - Termii SMS needs an approved sender ID. SMTP needs a mail account.
 - No VPS or domain yet, so no production deployment has run. Compose
   is validated in CI, first real boot happens on the pilot server.

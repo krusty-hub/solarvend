@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
-import { post } from '../api'
+import { featureOf, isComingSoon, post, useFeatures } from '../api'
 import { Wordmark } from './Wordmark'
-import { Notice, useNotice } from './common'
+import { ComingSoon, Notice, useNotice } from './common'
 
 function initialMode() {
   const params = new URLSearchParams(window.location.search)
@@ -16,7 +16,7 @@ function initialMode() {
 
 const copy = {
   login: ['Sign in', 'Sign in with your email and password. Your workspace opens based on your role.'],
-  forgot: ['Reset your password', 'Enter your email and we will send reset instructions if email delivery is configured.'],
+  forgot: ['Reset your password', 'Enter your email and we will send reset instructions.'],
   'reset-accept': ['Choose a new password', 'Paste the token from your reset email and choose a new password.'],
   invite: ['Accept your invite', 'Paste the invite token you received, confirm your name, and choose a password.'],
 }
@@ -26,6 +26,8 @@ export function Login({ onLogin }) {
   const [mode, setMode] = useState(start.mode)
   const [busy, setBusy] = useState(false)
   const [status, notice] = useNotice()
+  const features = useFeatures()
+  const emailSoon = isComingSoon(features, 'email_smtp')
 
   function switchMode(next) {
     setMode(next)
@@ -58,7 +60,7 @@ export function Login({ onLogin }) {
       }
     } catch (err) {
       notice.fail(err.status === 503 && mode === 'forgot'
-        ? 'Password reset email is not available right now. Contact your operator admin for help.'
+        ? 'Coming soon: password reset email is not switched on yet. Contact your operator admin for help.'
         : err)
     } finally {
       setBusy(false)
@@ -102,9 +104,11 @@ export function Login({ onLogin }) {
               <input name="confirm" type="password" autoComplete="new-password" required />
             </label>
           )}
+          {mode === 'forgot' && <ComingSoon feature={featureOf(features, 'email_smtp')} />}
+          {mode === 'forgot' && emailSoon && <p>Contact your operator admin to reset your password.</p>}
           <Notice status={status} />
-          <button className="primary" disabled={busy}>
-            {busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : mode === 'forgot' ? 'Send reset instructions' : mode === 'invite' ? 'Accept invite' : 'Update password'}
+          <button className="primary" disabled={busy || (mode === 'forgot' && emailSoon)}>
+            {mode === 'forgot' && emailSoon ? 'Coming soon' : busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : mode === 'forgot' ? 'Send reset instructions' : mode === 'invite' ? 'Accept invite' : 'Update password'}
           </button>
           <div className="login-links">
             {mode !== 'login' && <button type="button" className="linklike" onClick={() => switchMode('login')}>Back to sign in</button>}
