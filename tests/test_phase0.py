@@ -68,8 +68,8 @@ class AppSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["service"], "solarvend-api")
         paths = set(app.openapi()["paths"])
-        for expected in ("/api/session", "/api/meters", "/api/payments",
-                         "/api/webhooks/paystack"):
+        for expected in ("/api/v1/auth/login", "/api/v1/meters",
+                         "/api/v1/me/topup", "/api/webhooks/paystack"):
             self.assertIn(expected, paths)
 
 

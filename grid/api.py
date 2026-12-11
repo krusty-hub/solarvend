@@ -1,44 +1,64 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from .config import DATABASE_URL, PAYSTACK_SECRET, RUN_DETECTION, RUN_INGEST, config
+from .config import DATABASE_URL, ENV, RUN_DETECTION, RUN_INGEST, config
 from .ingest import start_mqtt
+from .registry import router as registry_router
 from .routes import router
-from .worker import detection_loop
+from .worker import worker_loop
 
+logging.basicConfig(level=logging.INFO,
+                    format='{"time":"%(asctime)s","level":"%(levelname)s",'
+                           '"logger":"%(name)s","message":"%(message)s"}')
 log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    if PAYSTACK_SECRET and not PAYSTACK_SECRET.startswith("sk_test_"):
-        raise RuntimeError("PAYSTACK_TEST_SECRET must be a Paystack test key")
     app.state.config = config()
     pool = app.state.pool = ConnectionPool(
-        DATABASE_URL, kwargs={"row_factory": dict_row}, open=False
-    )
+        DATABASE_URL, kwargs={"row_factory": dict_row})
     pool.open(wait=True)
-    # The API always owns a publish-capable MQTT client so top-ups can
-    # send relay commands immediately. Telemetry subscription stays in
-    # this process for local runs, or moves to grid.ingest under Compose.
     client, publisher = start_mqtt(pool, app.state.config, subscribe=RUN_INGEST)
     app.state.mqtt_client = client
     app.state.relay = publisher
-    detector = asyncio.create_task(detection_loop(pool)) if RUN_DETECTION else None
+    worker = asyncio.create_task(worker_loop(pool)) if RUN_DETECTION else None
+    log.info("SolarVend API started env=%s", ENV)
     try:
         yield
     finally:
-        if detector is not None:
-            detector.cancel()
+        if worker is not None:
+            worker.cancel()
         client.disconnect()
         client.loop_stop()
         pool.close()
 
 
 app = FastAPI(title="SolarVend", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def csrf_and_logging(request: Request, call_next):
+    # Cookie-authenticated mutations must come from our own frontend
+    # fetch calls. Webhooks are signature verified and exempt.
+    if (request.method in ("POST", "PATCH", "PUT", "DELETE")
+            and request.url.path.startswith("/api/")
+            and not request.url.path.startswith("/api/webhooks/")
+            and request.headers.get("x-requested-with") != "fetch"):
+        return JSONResponse({"detail": "Missing X-Requested-With header"},
+                            status_code=403)
+    response = await call_next(request)
+    log.info(json.dumps({"method": request.method, "path": request.url.path,
+                         "status": response.status_code}))
+    return response
+
+
 app.include_router(router)
+app.include_router(registry_router)

@@ -1,11 +1,7 @@
 import os
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
-
-import psycopg
-from psycopg.rows import dict_row
 
 from grid.billing import credit, ingest
 from grid.config import signed, valid
@@ -44,35 +40,42 @@ class GridRulesTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL for PostgreSQL tests")
 class BillingTests(unittest.TestCase):
     def test_late_replay_tariff_and_retry(self):
-        with psycopg.connect(os.environ["TEST_DATABASE_URL"], row_factory=dict_row) as db:
-            try:
-                db.execute("CREATE SCHEMA grid_test")
-                db.execute("SET LOCAL search_path TO grid_test")
-                db.execute(Path("grid/schema.sql").read_text())
-                db.execute("""INSERT INTO meters(id,label,feeder,kind,balance,desired_on)
-                              VALUES ('M1','Test customer','M1','customer',75000,true)""")
+        from tests.helpers import fresh_db, seed_operator
 
-                def send(seq, wh, hour, minute):
-                    reading = SimpleNamespace(seq=seq, wh=wh, mv=230000, ma=1000,
-                                              relay_version=0, ts=datetime(
-                                                  2025, 1, 1, hour, minute, tzinfo=timezone.utc))
-                    ingest(db, "M1", reading)
+        db = fresh_db("grid_test_billing")
+        try:
+            seed_operator(db, "billing-op")
+            db.execute("UPDATE meters SET balance=75000, desired_on=true WHERE id='M1'")
+            db.commit()
 
-                def snapshot():
-                    return db.execute("""SELECT last_seq,balance,desired_on,relay_version
-                                         FROM meters WHERE id='M1'""").fetchone()
+            def send(seq, wh, hour, minute):
+                reading = SimpleNamespace(seq=seq, wh=wh, mv=230000, ma=1000,
+                                          relay_version=0, ts=datetime(
+                                              2025, 1, 1, hour, minute, tzinfo=timezone.utc))
+                ingest(db, "M1", reading)
 
-                send(1, 0, 15, 58)
-                send(3, 12, 16, 0)
-                self.assertEqual(snapshot()["last_seq"], 1)
-                send(2, 6, 15, 59)
-                send(2, 6, 15, 59)
-                self.assertEqual(snapshot(), {"last_seq": 3, "balance": -9000,
-                                              "desired_on": False, "relay_version": 1})
-                self.assertTrue(credit(db, "test-payment", "M1", 10000))
-                self.assertFalse(credit(db, "test-payment", "M1", 10000))
-                self.assertEqual(snapshot(), {"last_seq": 3, "balance": 9991000,
-                                              "desired_on": True, "relay_version": 2})
-                self.assertEqual(db.execute("SELECT count(*) AS n FROM ledger").fetchone()["n"], 3)
-            finally:
-                db.rollback()
+            def snapshot():
+                return db.execute("""SELECT last_seq,balance,desired_on,relay_version
+                                     FROM meters WHERE id='M1'""").fetchone()
+
+            send(1, 0, 15, 58)
+            send(3, 12, 16, 0)
+            self.assertEqual(snapshot()["last_seq"], 1)
+            send(2, 6, 15, 59)
+            send(2, 6, 15, 59)
+            self.assertEqual(snapshot(), {"last_seq": 3, "balance": -9000,
+                                          "desired_on": False, "relay_version": 1})
+            self.assertTrue(credit(db, "test-payment", "M1", 10000))
+            self.assertFalse(credit(db, "test-payment", "M1", 10000))
+            self.assertEqual(snapshot(), {"last_seq": 3, "balance": 9991000,
+                                          "desired_on": True, "relay_version": 2})
+            self.assertEqual(
+                db.execute("SELECT count(*) AS n FROM ledger").fetchone()["n"], 3)
+            # Double-entry postings balance to zero per entry.
+            unbalanced = db.execute(
+                """SELECT count(*) AS n FROM (SELECT entry_id FROM postings
+                   GROUP BY entry_id HAVING sum(amount) <> 0) t""").fetchone()["n"]
+            self.assertEqual(unbalanced, 0)
+        finally:
+            db.rollback()
+            db.close()
