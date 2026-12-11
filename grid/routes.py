@@ -626,15 +626,24 @@ def agent_workspace(db: DB, user=allow("agent")):
     float_account, commission = agent_accounts(db, agent)
     db.commit()
     today = db.execute(
-        """SELECT coalesce(sum(amount_kobo),0) AS sales_kobo, count(*) AS count
-           FROM payments WHERE provider='agent_cash' AND status='success'
-             AND created_at::date=current_date
-             AND reference IN (SELECT replace(reference,'purchase:','')
-                               FROM ledger_entries WHERE kind='agent_topup')""",
+        """SELECT coalesce(sum(p.amount_kobo),0) AS sales_kobo, count(*) AS count
+           FROM payments p JOIN ledger_entries e
+             ON e.reference='purchase:'||p.reference AND e.kind='agent_topup'
+           JOIN postings po ON po.entry_id=e.id AND po.account_id=%s
+           WHERE p.provider='agent_cash' AND p.status='success'
+             AND p.created_at::date=current_date""",
+        (float_account["id"],),
     ).fetchone()
+    commission_today = db.execute(
+        """SELECT coalesce(sum(po.amount),0) AS total FROM postings po
+           JOIN ledger_entries e ON e.id=po.entry_id
+           WHERE po.account_id=%s AND e.kind='agent_commission'
+             AND e.created_at::date=current_date""",
+        (commission["id"],),
+    ).fetchone()["total"]
     return {"agent": agent, "float_balance": float_account["balance"],
             "commission_balance": commission["balance"],
-            "today": {**today, "commission_kobo": 0}}
+            "today": {**today, "commission_kobo": commission_today // 1000}}
 
 
 @router.get("/api/v1/agent/customers")
