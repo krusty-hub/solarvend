@@ -1,74 +1,181 @@
-# Solar Mini-Grid Monitoring and Prepaid Billing
+# SolarVend
 
-A local software prototype with 100 customer meters and 10 upstream feeder meters. FastAPI, Mosquitto, PostgreSQL, and React run as native processes. Honcho starts the application processes and combines their logs.
+Prepaid billing and monitoring platform for solar mini-grids. Smart meter
+telemetry over MQTT, an exact-money wallet ledger, Paystack top-ups,
+remote disconnect and reconnect, and feeder loss alerts.
+FastAPI, PostgreSQL, Mosquitto, React.
 
-## Run locally
+## Honest status
 
-Install Python 3.11+, Node 22.12+, PostgreSQL 15+, Mosquitto 2 (including `mosquitto_passwd`), and Make. Start your PostgreSQL service and create an empty database that your local account can access.
+SolarVend is in Phase 0 hardening on the way to a pilot-ready MVP.
+What is real today, and what is not, stated plainly:
+
+Real and kept:
+
+- Exact billing core. Balances are integers in thousandths of a kobo,
+  usage debits come from cumulative Wh register deltas, and ledger
+  references make duplicate readings and duplicate payments credit or
+  debit exactly once.
+- Per-meter HMAC signed telemetry, Mosquitto ACLs per meter, offline
+  buffering with acknowledgement after database commit, signed and
+  versioned relay commands, published immediately on top-up and
+  retained for reconnecting meters.
+- Feeder energy balance theft detection with a two-window false
+  positive guard, plus feeder fault and meter offline alerts.
+- Paystack webhook verification (signature, amount, currency) in test
+  mode, crediting through the same idempotent ledger path.
+- Alembic migrations, Docker Compose stack, and CI with a real
+  PostgreSQL test database.
+
+Simulated or demo only, not production:
+
+- Devices. The only meter sources are the Python simulator fleet and a
+  Wokwi ESP32 sketch sending fixed values. No real meter, inverter,
+  battery, or solar generation telemetry is integrated yet.
+- Identity. Four shared role passwords and one hardcoded customer
+  meter (M001). No user accounts, no multi-tenancy yet.
+- Money. Local test payments credit free, Paystack is test keys only.
+  Virtual accounts, agent cash vending, refunds, and reconciliation
+  are Phase 1 roadmap, not built yet.
+- Deployment. The Compose stack runs the full system, but broker TLS,
+  backups, and a production runbook are Phase 1 work. Do not expose
+  the demo seed to the internet.
+
+Product boundary: SolarVend uses a cloud credit wallet plus remote
+disconnect. It does not generate STS prepaid tokens. Certified STS
+vending needs licensed vending keys from a meter manufacturer or
+vending provider, so STS is a later partner integration, not a claim
+this repo makes today.
+
+## Roadmap
+
+- Phase 0 (current): module split, migrations, Compose, CI, licence,
+  honest docs, relay publish on balance change, clock skew bound.
+- Phase 1 (MVP): real users and tenancy, customer, meter, and agent
+  registry, double-entry ledger, Paystack live with virtual accounts,
+  agent cash vending, site telemetry model (PV, battery, inverter),
+  SMS alerts, VPS deployment with TLS and backups.
+- Phase 2 (V1): pilot feedback hardening, OTP login, second payment
+  provider, reporting pack.
+- Phase 3 (hardware): site gateway (Modbus, SunSpec), real meter path
+  behind the same MQTT device contract.
+
+## Architecture
+
+| Service | Job |
+|---|---|
+| web (Caddy) | HTTPS, serves the built React frontend, proxies `/api` |
+| api | FastAPI HTTP API, publishes relay commands on balance change |
+| ingest | MQTT telemetry subscriber, validation, billing ingest, acks |
+| worker | Detection loop (feeder fault, offline, suspected theft) |
+| broker | Mosquitto, per-meter credentials and ACLs |
+| db | PostgreSQL 16 |
+| simulator | Virtual meter fleet, Compose profile, demo only |
+
+Backend modules: `grid/routes.py` (HTTP), `grid/ingest.py` (MQTT in),
+`grid/billing.py` (money core), `grid/detection.py`, `grid/auth.py`,
+`grid/payments.py`, `grid/relay.py` (MQTT commands out),
+`grid/config.py`, `grid/models.py`, `grid/worker.py`.
+
+Local non-Docker runs keep ingest and detection inside the API process
+(Honcho, Procfile). Compose sets `SOLARVEND_RUN_INGEST=0` and
+`SOLARVEND_RUN_DETECTION=0` on the API and runs dedicated services.
+
+## Run with Docker Compose
+
+```sh
+cp .env.example .env
+docker compose up -d db broker
+docker compose run --rm api python -m grid.setup   # demo seed, prints role passwords
+docker compose up --build
+docker compose --profile simulator up simulator    # optional demo fleet
+```
+
+Open http://localhost:8080. `grid.setup` seeds 100 demo customer meters,
+10 feeders, and opening credit, and writes `.local/config.json` plus
+broker credentials. That seed is demo only.
+
+## Run natively
+
+Install Python 3.11+, Node 22.12+, PostgreSQL 15+, Mosquitto 2
+(including `mosquitto_passwd`), and Make.
 
 ```sh
 createdb solar_grid
-export DATABASE_URL=postgresql:///solar_grid
+export DATABASE_URL=postgresql://localhost/solar_grid
 make setup
 make dev
 ```
 
-On **Windows (PowerShell)**, if `createdb` or `mosquitto` is not on your `PATH`, add PostgreSQL and Mosquitto first:
+Open http://127.0.0.1:5173. Broker on loopback 18883, API on 8000.
+Use `make dev PROCESSES='broker api web'` plus
+`.venv/bin/python -m grid.simulator --count 5` for a five-meter demo.
 
-```powershell
-$env:Path += ";C:\Program Files\PostgreSQL\18\bin;C:\Program Files\mosquitto"
-createdb -U postgres solar_grid
-$env:DATABASE_URL = "postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/solar_grid"
-python -m grid.setup
-honcho start
+Demo scenarios: write `.local/scenario.json`, for example
+`{"offline_meter":"M002","fault_feeder":"F02","theft_feeder":"F03"}`,
+and remove the file to return to normal. `{"buffer_only":true}` pauses
+publishes while readings buffer in SQLite, then replays on removal.
+
+## Database migrations
+
+Alembic owns the schema. `grid/schema.sql` is kept only as the baseline
+reference the first migration was generated from.
+
+```sh
+alembic upgrade head     # fresh database
+alembic stamp head       # existing database created by the old schema file
+alembic downgrade base   # drop everything (destructive)
 ```
 
-Adjust `DATABASE_URL` if your database uses TCP or a dedicated user. For separate terminals, export the same value for both setup and dev. Open **http://127.0.0.1:5173** and sign in with one of the passwords shown by setup. They are also stored in `.local/config.json`. Use a shell with Python, PostgreSQL, Node, and Mosquitto on its PATH. Press Ctrl+C in Honcho to stop the application processes.
+`grid.setup` detects a pre-Alembic database and stamps it automatically.
 
-The broker listens on loopback port 18883, the API on port 8000, and the web app on port 5173. Use `make dev PROCESSES='broker api web'` followed by `.venv/bin/python -m grid.simulator --count 5` in a second shell for the five-meter demo.
+## Environment variables
 
-## Workspaces
-
-| Workspace | Actions |
-| --- | --- |
-| Operator | See customer load, feeder health, meter history, and alerts |
-| Customer | Check the simulated M001 account, view usage and low-credit or outage notices, add test credit, and see the ledger |
-| Technician | Review and close alert tickets |
-| Admin | Review alerts, update meter labels, and publish standard and peak rates |
-
-All dashboard times use WAT. The monetary ledger uses NGN, with exact arithmetic in thousandths of a kobo. Usage is priced using the timestamp of the closing reading for each five-second interval. Time-of-day rates start at 17:00 and return to standard rates at 22:00 WAT. The signed meter command carries the authoritative relay authorization and its version.
+See `.env.example`. Key ones: `DATABASE_URL`, `MQTT_HOST`, `MQTT_PORT`,
+`PAYSTACK_TEST_SECRET` (test key only, empty means local test credit),
+`MAX_CLOCK_SKEW_SECONDS` (device timestamps beyond this bound price at
+server receive time, default 900), `DOMAIN` and `WEB_PORT` for Compose.
 
 ## Payments
 
-The default local test payment credits M001 without an external account. To use Paystack's test checkout, export a `PAYSTACK_TEST_SECRET` starting with `sk_test_` before `make dev`. Paystack must be able to deliver signed test events to `/api/webhooks/paystack` for the ledger to credit an order. Keep the rest of the app on loopback. The webhook validates the signature, test payment reference, amount, and currency before adding credit. Repeated events use the same ledger reference.
+Default local test payment credits M001 with no external account. For
+Paystack test checkout, set `PAYSTACK_TEST_SECRET` to a `sk_test_` key.
+Paystack must reach `/api/webhooks/paystack` for credit to land. The
+webhook validates signature, reference, amount, and currency, and
+repeated events credit once. Live keys are refused in Phase 0.
 
-## Demo scenarios
-
-While the simulator runs, set one or more conditions by writing `.local/scenario.json`. Remove the file to return to normal.
+## Tests
 
 ```sh
-printf '%s\n' '{"offline_meter":"M002","fault_feeder":"F02","theft_feeder":"F03"}' > .local/scenario.json
+python -m unittest discover -s tests -v
+TEST_DATABASE_URL=postgresql://localhost/solar_grid_test \
+  python -m unittest discover -s tests -v
+npm --prefix frontend run build
 ```
 
-Expect an isolated meter alert and feeder alert after the heartbeat timeout. The suspected theft rule needs two 30-second windows of data. Alerts become technician tickets. Ticket resolution and the end of the underlying condition are tracked separately.
-
-Use `{"buffer_only":true}` to pause publishes while readings continue to accumulate in SQLite. Stop and restart the simulator with the flag still set, then remove the flag to replay. Keep `.local/simulator.sqlite3`, which holds sequence numbers, cumulative counters, and pending readings. If you deliberately reset the simulator database, use a fresh PostgreSQL database too.
+CI runs lint, migration up/down/up, the full test suite against a
+PostgreSQL service (database test included, not skipped), the frontend
+build, and compose validation.
 
 ## Wokwi ESP32
 
-The optional `W001` meter appears in the registry independently of the fleet. Run setup to generate its local device key. Install Arduino CLI, the Arduino ESP32 board core, PubSubClient, and ArduinoJson 7. From the repo root, compile the sketch:
+The optional `W001` meter is seeded by setup, which also writes its key
+to `wokwi/grid_meter/secrets.h` (gitignored). Compile with Arduino CLI
+and the ESP32 core, PubSubClient, and ArduinoJson 7:
 
 ```sh
 arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir wokwi/build wokwi/grid_meter
 ```
 
-Open the `wokwi` directory in VS Code with the Wokwi extension and start the simulation with the local gateway enabled. The sketch connects to `host.wokwi.internal:18883`. If the simulator gateway runs on a different machine, it must be able to reach your broker. A hosted Wokwi project needs separate gateway configuration. The emulated meter can buffer up to 48 readings in flash before sampling pauses. The five-second fleet demo runs locally on its own.
+The sketch sends fixed values and has no sensor or relay pin yet. It is
+a firmware test harness, not a real meter.
 
-## Verification
+## Docs
 
-```sh
-TEST_DATABASE_URL="$DATABASE_URL" make test
-npm --prefix frontend run build
-```
+- `docs/validation.md`: what was tested, what is synthetic, what is pending.
+- `docs/archive/`: the original software-only build plan, kept for history.
+- `SECURITY.md`: vulnerability reporting.
 
-See [architecture and demo results](docs/validation.md) for the data flow, observed outcomes, and remaining integration checks.
+## Licence
+
+All rights reserved, source visible for evaluation. See `LICENSE`.
