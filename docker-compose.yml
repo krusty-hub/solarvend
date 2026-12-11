@@ -1,0 +1,115 @@
+# SolarVend local and production parity stack.
+#
+# First run (demo seed):
+#   cp .env.example .env
+#   docker compose up -d db broker
+#   docker compose run --rm api python -m grid.setup
+#   docker compose up --build
+#   docker compose --profile simulator up simulator   (optional demo fleet)
+#
+# grid.setup seeds the demo fleet and writes .local/config.json plus
+# broker credentials. That seed is demo only, real onboarding is Phase 1.
+# Broker port 1883 is internal to the compose network. Do not publish it
+# to the internet without TLS, that is part of the Phase 1 deployment.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-solar_grid}
+      POSTGRES_USER: ${POSTGRES_USER:-solarvend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-solarvend-local-only}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-solarvend} -d $${POSTGRES_DB:-solar_grid}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  broker:
+    image: eclipse-mosquitto:2
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./.local:/local:ro
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solarvend}:${POSTGRES_PASSWORD:-solarvend-local-only}@db:5432/${POSTGRES_DB:-solar_grid}
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: grid-api
+      SOLARVEND_RUN_INGEST: "0"
+      SOLARVEND_RUN_DETECTION: "0"
+      RUN_MIGRATIONS: "1"
+      PAYSTACK_TEST_SECRET: ${PAYSTACK_TEST_SECRET:-}
+      MAX_CLOCK_SKEW_SECONDS: ${MAX_CLOCK_SKEW_SECONDS:-900}
+    volumes:
+      - ./.local:/app/.local
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
+  ingest:
+    build: .
+    command: ["python", "-m", "grid.ingest"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solarvend}:${POSTGRES_PASSWORD:-solarvend-local-only}@db:5432/${POSTGRES_DB:-solar_grid}
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: grid-ingest
+    volumes:
+      - ./.local:/app/.local
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+      api:
+        condition: service_started
+
+  worker:
+    build: .
+    command: ["python", "-m", "grid.worker"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solarvend}:${POSTGRES_PASSWORD:-solarvend-local-only}@db:5432/${POSTGRES_DB:-solar_grid}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - api
+
+  simulator:
+    build: .
+    profiles: ["simulator"]
+    command: ["python", "-m", "grid.simulator"]
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+    volumes:
+      - ./.local:/app/.local
+    depends_on:
+      - broker
+      - ingest
+
+volumes:
+  db-data:
+  caddy-data:
