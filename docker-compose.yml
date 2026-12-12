@@ -16,7 +16,7 @@
 # Devices connect over TLS 8883 with certificates in MQTT_TLS_CERT_DIR.
 
 x-app-env: &app-env
-  DATABASE_URL: postgresql://${POSTGRES_USER:-solarvend}:${POSTGRES_PASSWORD:-solarvend}@db:5432/${POSTGRES_DB:-solar_grid}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-solarvend}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-solar_grid}
   SOLARVEND_ENV: ${SOLARVEND_ENV:-development}
   PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
   PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
@@ -41,7 +41,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-solar_grid}
       POSTGRES_USER: ${POSTGRES_USER:-solarvend}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-solarvend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
