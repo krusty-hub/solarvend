@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { featureOf, isComingSoon, post, useFeatures } from '../api'
 import { Wordmark } from './Wordmark'
-import { ComingSoon, Notice, useNotice } from './common'
+import { Icon } from './Icon'
+import { ComingSoon, Notice, ThemeToggle, useNotice } from './common'
 
 function initialMode() {
   const params = new URLSearchParams(window.location.search)
@@ -21,13 +23,42 @@ const copy = {
   invite: ['Accept your invite', 'Paste the invite token you received, confirm your name, and choose a password.'],
 }
 
+const TABS = [
+  ['login', 'Sign in'],
+  ['forgot', 'Forgot password'],
+  ['invite', 'Accept invite'],
+]
+
+function PasswordField({ label, name, autoComplete }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="password-wrap">
+        <input name={name} type={shown ? 'text' : 'password'} autoComplete={autoComplete} required />
+        <button
+          type="button"
+          className="password-toggle"
+          aria-label={shown ? 'Hide password' : 'Show password'}
+          aria-pressed={shown}
+          onClick={() => setShown(v => !v)}
+        >
+          <Icon name={shown ? 'eyeOff' : 'eye'} size={18} />
+        </button>
+      </span>
+    </label>
+  )
+}
+
 export function Login({ onLogin }) {
   const start = initialMode()
   const [mode, setMode] = useState(start.mode)
   const [busy, setBusy] = useState(false)
+  const [shake, setShake] = useState(0)
   const [status, notice] = useNotice()
   const features = useFeatures()
   const emailSoon = isComingSoon(features, 'email_smtp')
+  const reduce = useReducedMotion()
 
   function switchMode(next) {
     setMode(next)
@@ -59,6 +90,7 @@ export function Login({ onLogin }) {
         setMode('login')
       }
     } catch (err) {
+      setShake(count => count + 1)
       notice.fail(err.status === 503 && mode === 'forgot'
         ? 'Coming soon: password reset email is not switched on yet. Contact your operator admin for help.'
         : err)
@@ -68,55 +100,93 @@ export function Login({ onLogin }) {
   }
 
   const [heading, sub] = copy[mode]
+  const activeTab = mode === 'reset-accept' ? 'forgot' : mode
   return (
     <main className="login">
       <div className="login-brand">
         <Wordmark />
         <div className="sun-grid" aria-hidden="true" />
+        <div className="login-brand-copy">
+          <h2>Prepaid power for solar mini-grids, run from one control room.</h2>
+          <p>SolarVend meters every connection, sells credit through agents, and watches feeder losses so operators see problems before customers do.</p>
+          <div className="proof-points">
+            <div className="proof-point">
+              <Icon name="meter" size={20} />
+              <span><strong>Prepaid metering</strong>Balances, supply control and readings for every meter.</span>
+            </div>
+            <div className="proof-point">
+              <Icon name="cash" size={20} />
+              <span><strong>Agent vending</strong>Cash top-ups with float and commission handled for you.</span>
+            </div>
+            <div className="proof-point">
+              <Icon name="feeder" size={20} />
+              <span><strong>Feeder loss detection</strong>Feeder meters checked against customer meters, alerts raised early.</span>
+            </div>
+          </div>
+        </div>
       </div>
       <div className="login-content">
-        <form onSubmit={submit}>
-          <div className="context">SOLARVEND</div>
+        <div className="login-theme"><ThemeToggle /></div>
+        <motion.form
+          className="login-card"
+          onSubmit={submit}
+          key={shake}
+          animate={reduce || !shake ? { x: 0 } : { x: [0, -7, 7, -4, 0] }}
+          transition={{ duration: 0.3 }}
+        >
+          <div className="mode-tabs" role="tablist" aria-label="Sign in options">
+            {TABS.map(([value, labelText]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                className="mode-tab"
+                aria-selected={activeTab === value}
+                onClick={() => switchMode(value)}
+              >
+                {activeTab === value && <motion.span className="mode-tab-bg" layoutId="login-tab" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
+                {labelText}
+              </button>
+            ))}
+          </div>
+          <div className="eyebrow">SOLARVEND</div>
           <h1>{heading}</h1>
-          <p>{sub}</p>
+          <p className="login-sub">{sub}</p>
           {(mode === 'login' || mode === 'forgot') && (
-            <label>Email
-              <input name="email" type="email" autoComplete="email" required />
+            <label className="field">
+              <span className="field-label">Email</span>
+              <input name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
             </label>
           )}
           {mode === 'invite' && (
-            <label>Full name
+            <label className="field">
+              <span className="field-label">Full name</span>
               <input name="name" autoComplete="name" required />
             </label>
           )}
           {(mode === 'invite' || mode === 'reset-accept') && (
-            <label>Token
-              <input name="token" defaultValue={start.token} required autoComplete="off" />
+            <label className="field">
+              <span className="field-label">Token</span>
+              <input name="token" defaultValue={start.token} required autoComplete="off" placeholder="Paste your token" />
             </label>
           )}
           {mode !== 'forgot' && (
-            <label>{mode === 'login' ? 'Password' : 'New password'}
-              <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
-            </label>
+            <PasswordField label={mode === 'login' ? 'Password' : 'New password'} name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           )}
           {(mode === 'invite' || mode === 'reset-accept') && (
-            <label>Confirm password
-              <input name="confirm" type="password" autoComplete="new-password" required />
-            </label>
+            <PasswordField label="Confirm password" name="confirm" autoComplete="new-password" />
           )}
           {mode === 'forgot' && <ComingSoon feature={featureOf(features, 'email_smtp')} />}
           {mode === 'forgot' && emailSoon && <p>Contact your operator admin to reset your password.</p>}
           <Notice status={status} />
-          <button className="primary" disabled={busy || (mode === 'forgot' && emailSoon)}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy || (mode === 'forgot' && emailSoon)}>
             {mode === 'forgot' && emailSoon ? 'Coming soon' : busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : mode === 'forgot' ? 'Send reset instructions' : mode === 'invite' ? 'Accept invite' : 'Update password'}
           </button>
           <div className="login-links">
-            {mode !== 'login' && <button type="button" className="linklike" onClick={() => switchMode('login')}>Back to sign in</button>}
-            {mode === 'login' && <button type="button" className="linklike" onClick={() => switchMode('forgot')}>Forgot password?</button>}
-            {mode === 'login' && <button type="button" className="linklike" onClick={() => switchMode('invite')}>Accept an invite</button>}
             {mode === 'forgot' && <button type="button" className="linklike" onClick={() => switchMode('reset-accept')}>I have a reset token</button>}
+            {mode === 'reset-accept' && <button type="button" className="linklike" onClick={() => switchMode('login')}>Back to sign in</button>}
           </div>
-        </form>
+        </motion.form>
       </div>
     </main>
   )
