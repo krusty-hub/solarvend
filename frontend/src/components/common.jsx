@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'motion/react'
-import { displayValue, labelOf, recordName } from '../utils'
+import { displayValue, labelOf, recordName, time } from '../utils'
 import { Icon } from './Icon'
 
 export function Panel({ title, sub, actions, children, className = '' }) {
@@ -435,5 +435,35 @@ export function ThemeToggle() {
       <button type="button" aria-pressed={theme === 'light'} aria-label="Light theme" onClick={() => setTheme('light')}><Icon name="sun" size={16} /></button>
       <button type="button" aria-pressed={theme === 'dark'} aria-label="Dark theme" onClick={() => setTheme('dark')}><Icon name="moon" size={16} /></button>
     </div>
+  )
+}
+
+// Poll a reload function while the tab is visible. Pauses when hidden.
+export function useLiveReload(reload, ms = 16000) {
+  const [updatedAt, setUpdatedAt] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        reload()
+        setUpdatedAt(new Date())
+      }
+    }, ms)
+    return () => clearInterval(timer)
+  }, [reload, ms])
+  return updatedAt
+}
+
+export function LiveBadge({ updatedAt }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const stamp = updatedAt || now
+  return (
+    <span className="live-badge" role="status" aria-label={'Live data, updated ' + time.format(stamp) + ' WAT'}>
+      <span className="live-dot" aria-hidden="true" />
+      Live | Updated {time.format(stamp)} WAT
+    </span>
   )
 }

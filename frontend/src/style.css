@@ -548,6 +548,12 @@ nav.side-nav { display: grid; gap: 3px; margin-top: 30px; }
 .password-toggle:hover { color: var(--ink); background: var(--muted-soft); }
 .login-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 14px; justify-content: center; }
 
+.live-badge { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: livepulse 1.8s ease-in-out infinite; }
+@keyframes livepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, .35); } 50% { box-shadow: 0 0 0 6px rgba(21, 128, 61, 0); } }
+.flash-change { animation: flashbg 1.2s ease; }
+@keyframes flashbg { from { background: var(--accent-soft); } to { background: transparent; } }
+
 /* Responsive */
 @media (max-width: 1100px) {
   .dash-grid .span-7, .dash-grid .span-5 { grid-column: span 12; }

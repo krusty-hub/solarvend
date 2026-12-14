@@ -270,3 +270,48 @@ export function ReadingsChart({ points }) {
     </div>
   )
 }
+
+// Vertical bar chart for session-style data (usage per period).
+export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '#16A34A' }) {
+  const clean = (bars || []).filter(b => b && Number.isFinite(b.v))
+  if (!clean.length) return <p className="empty chart-empty">No usage recorded in this period yet.</p>
+  const max = Math.max(...clean.map(b => b.v), 0.0001)
+  const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: 2 }))
+  const bw = 720 / clean.length
+  return (
+    <div className="chart-wrap">
+      <svg className="chart-svg" viewBox="0 0 720 240" role="img" aria-label={ariaLabel}>
+        {[0.25, 0.5, 0.75, 1].map(f => (
+          <g key={f}>
+            <line x1="52" x2="704" y1={206 - 180 * f} y2={206 - 180 * f} className="chart-grid" />
+            <text x="44" y={210 - 180 * f} textAnchor="end" className="chart-axis">{fmt(max * f)}</text>
+          </g>
+        ))}
+        {clean.map((b, i) => {
+          const h = Math.max(2, (b.v / max) * 180)
+          return (
+            <g key={b.label + i}>
+              <motion.rect
+                x={52 + i * bw + bw * 0.18}
+                y={206 - h}
+                width={bw * 0.64}
+                height={h}
+                rx="4"
+                fill={b.color || color}
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                style={{ transformOrigin: 'bottom', transformBox: 'fill-box' }}
+                transition={{ duration: 0.45, delay: Math.min(i * 0.03, 0.4), ease: 'easeOut' }}
+              >
+                <title>{b.label}: {fmt(b.v)}</title>
+              </motion.rect>
+              {(clean.length <= 14 || i % Math.ceil(clean.length / 12) === 0) && (
+                <text x={52 + i * bw + bw / 2} y="226" textAnchor="middle" className="chart-axis">{b.label}</text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
