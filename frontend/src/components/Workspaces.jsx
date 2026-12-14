@@ -28,6 +28,7 @@ const TX_META = {
   usage: { label: 'Energy used', icon: 'bolt', out: true },
   topup: { label: 'Top-up', icon: 'cash', out: false },
   payment: { label: 'Top-up', icon: 'cash', out: false },
+  purchase: { label: 'Top-up', icon: 'cash', out: false },
   daily_charge: { label: 'Daily charge', icon: 'clock', out: true },
   adjustment: { label: 'Balance adjustment', icon: 'scale', out: false },
   commission: { label: 'Commission', icon: 'cash', out: false },

@@ -263,8 +263,8 @@ input[type="datetime-local"] { font-family: var(--font-mono); font-size: 13px; }
 .pill-violet { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 45%, transparent); background: color-mix(in srgb, var(--violet) 12%, transparent); }
 .pill-muted { color: var(--muted); }
 .pill-fresh {
-  color: #06281A; background: linear-gradient(135deg, var(--mint), var(--volt));
-  border-color: transparent; font-size: 11px; font-weight: 700;
+  color: #03230F; background: linear-gradient(135deg, var(--mint), var(--volt));
+  border-color: transparent; font-size: 11px; font-weight: 750;
 }
 
 .notice {
@@ -615,7 +615,17 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
 .span-5 { grid-column: span 5; }
 .span-12 { grid-column: span 12; }
 
-.scene-wrap { position: relative; overflow: hidden; }
+.scene-wrap {
+  position: relative; overflow: hidden;
+  margin: 0 14px 8px; border-radius: 18px;
+  background:
+    radial-gradient(420px 220px at 85% -10%, rgba(255, 178, 36, 0.13), transparent 65%),
+    radial-gradient(380px 240px at 0% 110%, rgba(56, 189, 248, 0.1), transparent 65%),
+    #0A101D;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.scene-frame .scene-wrap { margin: 0; border-radius: 0; border: none; }
+.login-scene .scene-wrap { margin: 0; border-radius: 0; border: none; }
 .scene-wrap canvas { display: block; }
 .scene-fallback { padding: 10px 22px; }
 .scene-caption {
@@ -1191,6 +1201,12 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
 .preview-kpi .v { font-family: var(--font-display); font-size: 22px; font-weight: 750; }
 .preview-kpi .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 5px; }
 .preview-chart { border: 1px solid var(--line); border-radius: 16px; padding: 13px; background: var(--panel-2); }
+.preview-chart svg { width: 100%; height: auto; }
+.preview-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 11px; }
+.preview-mini { border: 1px solid var(--line); border-radius: 16px; padding: 13px; background: var(--panel-2); }
+.preview-mini .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 10px; }
+.preview-note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+@media (max-width: 640px) { .preview-bottom { grid-template-columns: 1fr; } }
 .preview-caption { text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 18px; font-family: var(--font-mono); }
 
 /* Cycling role card stack (X reference cue). */
@@ -1208,9 +1224,16 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
 .role-stack-card li { display: flex; gap: 9px; align-items: flex-start; }
 .role-stack-card li svg { color: var(--volt); flex: none; margin-top: 3px; }
 .role-peek {
-  position: absolute; top: 18px; right: 18px; z-index: 3;
+  position: absolute; top: 18px; right: 18px; z-index: 10;
   display: flex; gap: 6px;
 }
+.role-card-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: center; }
+.role-visual {
+  border: 1px solid var(--line); border-radius: 18px; padding: 18px;
+  background: linear-gradient(160deg, var(--panel-2), transparent 70%);
+}
+.role-visual .rv-num { font-family: var(--font-display); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+.role-visual .rv-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
 .role-peek button {
   border: 1px solid var(--line-strong); background: var(--panel);
   color: var(--muted); border-radius: var(--radius-pill);

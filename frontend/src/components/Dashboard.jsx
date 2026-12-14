@@ -343,14 +343,31 @@ export function Dashboard({ goTo }) {
           icon="users"
           value={<CountUp value={data.customers_total ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} />}
           detail="Registered prepaid customers"
-        />
+        >
+          <div className="stat-meter" role="img" aria-label="All customers are on prepaid plans"><span style={{ width: '100%' }} /></div>
+          <p className="stat-detail" style={{ marginTop: 8 }}>All on prepaid plans, billed per watt-hour</p>
+        </StatCard>
         <StatCard
           label="Sales today"
           icon="cash"
           tone="accent"
           value={<CountUp value={(data.sales_today_kobo ?? 0) / 100} format={v => '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />}
           detail={salesCount ? salesCount + ' top-up' + (salesCount === 1 ? '' : 's') + ' credited today' : 'Top-ups credited today'}
-        />
+        >
+          {(summary.data?.sales || []).length > 0 && (
+            <div style={{ marginTop: 12, display: 'grid', gap: 7 }} aria-label="Sales split by provider">
+              {(summary.data.sales || []).map((row, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+                  <span style={{ minWidth: 74 }}>{row.provider === 'agent_cash' ? 'Agent cash' : row.provider === 'local' ? 'Demo checkout' : labelOf(row.provider || 'Sales')}</span>
+                  <span className="sev-track" style={{ flex: 1 }}>
+                    <span className="sev-fill" style={{ display: 'block', height: '100%', width: Math.max(3, ((row.total_kobo || 0) / Math.max(1, data.sales_today_kobo || 1)) * 100) + '%', background: i === 0 ? 'var(--sky)' : 'var(--mint)' }} />
+                  </span>
+                  <span className="mono">{ngnKobo(row.total_kobo)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </StatCard>
         <StatCard
           label="Open alerts"
           icon="alert"

@@ -140,13 +140,19 @@ export function EnergyScene({ pv = 0, load = 0, soc = 0, inverterStatus = 'onlin
         shadowColor: '#000', shadowBlur: 14, shadowOpacity: 0.3,
       }))
       inv.add(new Konva.Line({
-        points: [22, 58, 40, 38, 58, 66, 76, 38, 94, 66, 112, 38, 130, 58],
+        points: [22, 44, 40, 26, 58, 52, 76, 26, 94, 52, 112, 26, 130, 44],
         stroke: COL.mint, strokeWidth: 2.6, lineCap: 'round', lineJoin: 'round', tension: 0.4,
       }))
+      inv.add(new Konva.Text({
+        x: 76, y: 62, text: 'Inverter', fontSize: 12.5, fontFamily: 'Inter, sans-serif',
+        fill: COL.muted, align: 'center', width: 152, offsetX: 76,
+      }))
+      nodes.invValue = new Konva.Text({
+        x: 76, y: 76, text: '', fontSize: 16, fontFamily: 'Sora, Inter, sans-serif', fontStyle: 'bold',
+        fill: COL.ink, align: 'center', width: 152, offsetX: 76,
+      })
+      inv.add(nodes.invValue)
       root.add(inv)
-      root.add(label(376, 170, 'Inverter'))
-      nodes.invValue = valueLabel(376, 186)
-      root.add(nodes.invValue)
       nodes.invWave = inv.children[1]
 
       // Homes (load).

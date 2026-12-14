@@ -303,16 +303,55 @@ const ROLES = [
     id: 'operator', icon: 'overview', title: 'Operator',
     copy: 'The control room. Generation, feeder health, sales and alerts for the whole mini-grid on one live screen.',
     points: ['Grid overview with live energy flow', 'Meter registry, supply override, credentials', 'Tariffs, reports, reconciliation'],
+    visual: (
+      <div>
+        <div className="rv-lbl">Sales today</div>
+        <div className="rv-num">₦4,100</div>
+        <Sparkline values={[8, 11, 10, 14, 13, 17, 19, 22]} color="var(--mint)" width={230} height={52} label="Sales trend illustration" />
+        <div className="mini-chips" style={{ marginTop: 10 }}>
+          <span className="pill pill-ok">20 / 100 online</span>
+          <span className="pill pill-warn">18 alerts</span>
+        </div>
+      </div>
+    ),
   },
   {
     id: 'agent', icon: 'cash', title: 'Agent',
     copy: 'The street-level seller. Float in, cash top-ups out, commission on every sale without touching a spreadsheet.',
     points: ['Three-step sale: find, amount, confirm', 'Float and commission always visible', 'Receipt for every credit sold'],
+    visual: (
+      <div>
+        <div className="rv-lbl">Float available</div>
+        <div className="rv-num">₦4,900</div>
+        <div className="mini-stepper" style={{ marginTop: 12 }} aria-hidden="true">
+          <span className="st on">Find</span>
+          <span className="st on">Amount</span>
+          <span className="st on">Done</span>
+        </div>
+        <div className="mini-chips" style={{ marginTop: 12 }}>
+          <span className="pill pill-accent">Earns 2% per sale</span>
+          <span className="pill pill-fresh">just now</span>
+        </div>
+      </div>
+    ),
   },
   {
     id: 'customer', icon: 'home', title: 'Customer',
     copy: 'The household view. Credit, supply state and usage in plain language, with top-ups in two taps.',
     points: ['Balance hero with low-credit warning', 'Usage in kWh and naira, day by day', 'Full statement of top-ups and debits'],
+    visual: (
+      <div>
+        <div className="rv-lbl">Available credit</div>
+        <div className="rv-num">₦3,670</div>
+        <div style={{ marginTop: 12 }} aria-hidden="true">
+          <div className="range-bar"><span className="range-dot" style={{ left: '72%' }} /></div>
+        </div>
+        <div className="mini-chips" style={{ marginTop: 12 }}>
+          <span className="pill pill-ok">Supply on</span>
+          <span className="pill pill-info">Meter M001</span>
+        </div>
+      </div>
+    ),
   },
 ]
 
@@ -359,14 +398,19 @@ function RoleStack() {
             aria-hidden={!isFront}
             onClick={() => { if (!isFront) setFront(i) }}
           >
-            <span className="bento-icon"><Icon name={role.icon} size={20} /></span>
-            <h3>{role.title}</h3>
-            <p>{role.copy}</p>
-            <ul>
-              {role.points.map(point => (
-                <li key={point}><Icon name="check" size={16} /> {point}</li>
-              ))}
-            </ul>
+            <div className="role-card-grid">
+              <div>
+                <span className="bento-icon"><Icon name={role.icon} size={20} /></span>
+                <h3>{role.title}</h3>
+                <p>{role.copy}</p>
+                <ul>
+                  {role.points.map(point => (
+                    <li key={point}><Icon name="check" size={16} /> {point}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="role-visual" aria-hidden="true">{role.visual}</div>
+            </div>
           </motion.article>
         )
       })}
@@ -412,7 +456,25 @@ function DashboardPreview() {
               <div className="l" style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
                 Feeder throughput
               </div>
-              <Sparkline values={[9, 11, 10, 13, 15, 14, 17, 16, 19, 21, 20, 23]} color="var(--mint)" width={560} height={92} label="Feeder throughput preview" />
+              <Sparkline values={[9, 11, 10, 13, 15, 14, 17, 16, 19, 21, 20, 23]} color="var(--mint)" width={760} height={92} label="Feeder throughput preview" />
+            </div>
+            <div className="preview-bottom" aria-hidden="true">
+              <div className="preview-mini">
+                <div className="l">Feeder loss</div>
+                <div className="mini-loss">
+                  <div className="row"><span>Market Rd</span><span className="range-bar"><span className="range-dot" style={{ left: '17%' }} /></span><span>4.2%</span></div>
+                  <div className="row"><span>Palm Court</span><span className="range-bar"><span className="range-dot" style={{ left: '47%' }} /></span><span>11.8%</span></div>
+                </div>
+              </div>
+              <div className="preview-mini">
+                <div className="l">Open alerts</div>
+                <div className="mini-chips">
+                  <span className="pill pill-warn">Feeder loss high</span>
+                  <span className="pill pill-fresh">just now</span>
+                  <span className="pill pill-info">Meter offline</span>
+                </div>
+                <p className="preview-note">18 open, 0 critical. New alerts land at the top as they happen.</p>
+              </div>
             </div>
           </div>
         </div>
