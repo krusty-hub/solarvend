@@ -212,6 +212,34 @@ class Phase1DbTests(unittest.TestCase):
             post_entry(self.db, "manual:bad", "purchase", [(wallet["id"], 1)])
         self.assertEqual(rebuild_balance(self.db, wallet["id"]), 5000)
 
+    def test_detection_scan_opens_and_dedupes_alerts(self):
+        # Regression: _open_alert used "%s IS NOT NULL" in SQL, which
+        # PostgreSQL cannot type, so every worker scan failed with
+        # IndeterminateDatatype once any alert condition triggered.
+        from grid.detection import scan
+
+        self.db.execute("UPDATE meters SET last_seen=now() WHERE id='M1'")
+        self.db.execute(
+            """INSERT INTO site_readings(site_id,seq,recorded_at,received_at,
+                 pv_w,pv_wh,battery_soc,battery_mv,inverter_status,load_w,
+                 diesel_seconds)
+               VALUES (%s,1,now(),now(),0,0,10,48000,'online',0,0)""",
+            (self.site["id"],),
+        )
+        self.db.commit()
+        scan(self.db)
+        self.db.commit()
+        kinds = [row["kind"] for row in self.db.execute(
+            "SELECT kind FROM alerts WHERE cleared_at IS NULL ORDER BY kind"
+        ).fetchall()]
+        self.assertEqual(kinds, ["low_balance", "low_battery"])
+        scan(self.db)
+        self.db.commit()
+        count = self.db.execute(
+            "SELECT count(*) AS n FROM alerts WHERE cleared_at IS NULL"
+        ).fetchone()["n"]
+        self.assertEqual(count, 2)
+
 
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"),
                      "Set TEST_DATABASE_URL for PostgreSQL tests")
