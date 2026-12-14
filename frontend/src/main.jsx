@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import '@fontsource/fira-sans/latin-400.css'
-import '@fontsource/fira-sans/latin-500.css'
-import '@fontsource/fira-sans/latin-600.css'
-import '@fontsource/fira-sans/latin-700.css'
-import '@fontsource/fira-code/latin-400.css'
-import '@fontsource/fira-code/latin-500.css'
-import '@fontsource/fira-code/latin-600.css'
+import '@fontsource/sora/latin-600.css'
+import '@fontsource/sora/latin-700.css'
+import '@fontsource/sora/latin-800.css'
+import '@fontsource/inter/latin-400.css'
+import '@fontsource/inter/latin-500.css'
+import '@fontsource/inter/latin-600.css'
+import '@fontsource/jetbrains-mono/latin-400.css'
+import '@fontsource/jetbrains-mono/latin-500.css'
+import '@fontsource/jetbrains-mono/latin-600.css'
 import './style.css'
 import { api, post, useFetch } from './api'
 import { STAFF_ROLES, initialsOf, roleLabel, staffMenu, time } from './utils'
@@ -20,6 +22,8 @@ import { MetersPage } from './components/Meters'
 import { RegistryPage } from './components/Registry'
 import { IntegrationsPage, ReportsPage, TariffsPage, UsersPage } from './components/Admin'
 import { AgentWorkspace, CustomerWorkspace } from './components/Workspaces'
+
+const Landing = lazy(() => import('./components/Landing').then(m => ({ default: m.Landing })))
 
 const PAGES = {
   Dashboard: { title: 'Grid overview', icon: 'overview', context: 'OPERATIONS', desc: 'Live generation, feeder health, sales and alerts across the mini-grid.' },
@@ -42,7 +46,6 @@ function menuFor(user) {
   if (user.role === 'customer') return ['Customer']
   return []
 }
-
 
 function Clock() {
   const [now, setNow] = useState(() => new Date())
@@ -80,12 +83,25 @@ function Workspace({ user, onLogout }) {
     window.scrollTo({ top: 0 })
   }
 
+  const alertsBadge = openAlerts > 0 && (
+    <motion.span
+      key={openAlerts}
+      className="nav-badge"
+      aria-label={openAlerts + ' open alerts'}
+      initial={{ scale: 0.4 }}
+      animate={{ scale: 1 }}
+      transition={{ type: 'spring', stiffness: 480, damping: 17 }}
+    >
+      {openAlerts}
+    </motion.span>
+  )
+
   const navButton = item => (
     <button key={item} type="button" className="nav-btn" aria-current={item === page ? 'page' : undefined} onClick={() => go(item)}>
       {item === page && <motion.span className="nav-active-bg" layoutId="nav-active" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
       <Icon name={PAGES[item]?.icon || 'overview'} size={19} />
       <span className="nav-label">{item === 'Agent' ? 'Agent workspace' : item === 'Customer' ? 'My account' : item}</span>
-      {item === 'Alerts' && openAlerts > 0 && <span className="nav-badge" aria-label={openAlerts + ' open alerts'}>{openAlerts}</span>}
+      {item === 'Alerts' && alertsBadge}
     </button>
   )
 
@@ -143,9 +159,9 @@ function Workspace({ user, onLogout }) {
           )}
           <motion.div
               key={page}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
+              transition={{ duration: 0.24, type: 'spring', stiffness: 210, damping: 26 }}
             >
               {page === 'Dashboard' && <Dashboard goTo={go} />}
               {page === 'Meters' && <MetersPage />}
@@ -166,7 +182,7 @@ function Workspace({ user, onLogout }) {
           <button key={item} type="button" className="mobile-tab" aria-current={item === page ? 'page' : undefined} onClick={() => go(item)}>
             <Icon name={PAGES[item]?.icon || 'overview'} size={21} />
             <span>{item === 'Agent' ? 'Agent' : item === 'Customer' ? 'My account' : item}</span>
-            {item === 'Alerts' && openAlerts > 0 && <span className="nav-badge">{openAlerts}</span>}
+            {item === 'Alerts' && alertsBadge}
           </button>
         ))}
         {mobileMore.length > 0 && (
@@ -209,9 +225,22 @@ function Workspace({ user, onLogout }) {
   )
 }
 
+// Hash routing for the public surface: #/ landing, #/login sign in.
+// Authenticated users always land in their workspace.
+function useHashRoute() {
+  const [hash, setHash] = useState(() => window.location.hash || '#/')
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash || '#/')
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return hash
+}
+
 function App() {
   const [user, setUser] = useState(undefined)
   const [bootError, setBootError] = useState('')
+  const hash = useHashRoute()
   useEffect(() => {
     document.documentElement.dataset.theme = initialTheme()
     api('/v1/auth/me')
@@ -226,19 +255,30 @@ function App() {
     return (
       <div className="boot" role="status">
         <Wordmark />
-        <p>Loading SolarVend...</p>
+        <p>Starting SolarVend</p>
       </div>
     )
   }
   if (!user) {
+    const onLoginRoute = hash.startsWith('#/login')
+    if (!onLoginRoute) {
+      return (
+        <>
+          {bootError && <p role="alert" className="error boot">{bootError}</p>}
+          <Suspense fallback={<div className="boot" role="status"><Wordmark /></div>}>
+            <Landing onSignIn={() => { window.location.hash = '#/login' }} />
+          </Suspense>
+        </>
+      )
+    }
     return (
       <>
         {bootError && <p role="alert" className="error boot">{bootError}</p>}
-        <Login onLogin={setUser} />
+        <Login onLogin={setUser} onBack={() => { window.location.hash = '#/' }} />
       </>
     )
   }
-  return <Workspace key={user.id} user={user} onLogout={() => setUser(null)} />
+  return <Workspace key={user.id} user={user} onLogout={() => { setUser(null); window.location.hash = '#/' }} />
 }
 
 createRoot(document.getElementById('root')).render(

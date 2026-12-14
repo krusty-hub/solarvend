@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'motion/react'
 import { displayValue, labelOf, recordName, time } from '../utils'
 import { Icon } from './Icon'
+import { Lottie } from './Lottie'
+import { meterEmpty } from './lottieData'
 
 export function Panel({ title, sub, actions, children, className = '' }) {
   return (
@@ -52,13 +54,50 @@ export function Skeleton({ rows = 4, label = 'Loading' }) {
   )
 }
 
-export function EmptyState({ icon = 'info', title, copy, action }) {
+export function EmptyState({ icon = 'info', title, copy, action, lottie = true }) {
   return (
     <div className="empty-state">
-      <span className="empty-icon"><Icon name={icon} size={26} /></span>
+      {lottie
+        ? <Lottie data={meterEmpty} className="empty-lottie" label="Meter gauge animation" />
+        : <span className="empty-icon"><Icon name={icon} size={26} /></span>}
       <h3>{title}</h3>
       {copy && <p>{copy}</p>}
       {action}
+    </div>
+  )
+}
+
+// Scroll reveal wrapper: content rises and fades in when it enters the
+// viewport. Reduced motion renders it plainly.
+export function Reveal({ children, delay = 0, className = '' }) {
+  const reduce = useReducedMotion()
+  if (reduce) return <div className={className}>{children}</div>
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 26 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.55, delay, type: 'spring', stiffness: 120, damping: 20 }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+// Gradient range bar with a dot marker at the value, paired with a
+// status pill. percent is 0..100 along the track.
+export function RangeBar({ percent, label, pill }) {
+  const clamped = Math.max(0, Math.min(100, percent ?? 0))
+  return (
+    <div>
+      <div className="range-bar" role="img" aria-label={label}>
+        <span className="range-dot" style={{ left: clamped + '%' }} />
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 8 }}>
+        <span className="loss-label" style={{ marginTop: 0 }}>{label}</span>
+        {pill}
+      </div>
     </div>
   )
 }
@@ -421,7 +460,8 @@ export function Drawer({ open, title, sub, onClose, children, wide }) {
 export function initialTheme() {
   const saved = window.localStorage.getItem('solarvend-theme')
   if (saved === 'light' || saved === 'dark') return saved
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  // Night grid is the hero theme; light stays one toggle away.
+  return 'dark'
 }
 
 export function ThemeToggle() {

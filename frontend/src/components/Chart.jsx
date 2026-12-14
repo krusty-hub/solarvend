@@ -6,6 +6,8 @@ const W = 720
 const H = 260
 const PAD = { left: 52, right: 16, top: 14, bottom: 34 }
 
+export const PASTEL = ['var(--sky)', 'var(--mint)', 'var(--amber)', 'var(--soft-coral)', 'var(--periwinkle)']
+
 function niceTicks(min, max, count = 4) {
   if (min === max) { min -= 1; max += 1 }
   const ticks = []
@@ -13,8 +15,9 @@ function niceTicks(min, max, count = 4) {
   return ticks
 }
 
-// Multi-series SVG line/area chart with crosshair tooltip, keyboard
-// focusable points, direct legend labels and a data table fallback.
+// Multi-series SVG line/area chart with gradient fills, glow, crosshair
+// tooltip, keyboard focusable points, direct legend labels and a data
+// table fallback.
 export function LineChart({ series, unit = '', formatValue, height = H, showTableToggle = true, ariaLabel = 'Chart' }) {
   const [hover, setHover] = useState(null)
   const [showTable, setShowTable] = useState(false)
@@ -98,10 +101,17 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
           <defs>
             {prepared.map((s, i) => (
               <linearGradient key={s.label} id={'fill-' + uid + '-' + i} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={s.color} stopOpacity="0.28" />
+                <stop offset="0%" stopColor={s.color} stopOpacity="0.34" />
                 <stop offset="100%" stopColor={s.color} stopOpacity="0.02" />
               </linearGradient>
             ))}
+            <filter id={'glow-' + uid} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
           </defs>
           {ticks.map((tick, i) => (
             <g key={i}>
@@ -124,13 +134,14 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
                   d={line}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth="2.2"
+                  strokeWidth="2.6"
                   strokeDasharray={s.dash || undefined}
                   strokeLinejoin="round"
                   strokeLinecap="round"
+                  filter={'url(#glow-' + uid + ')'}
                   initial={reduce ? false : { pathLength: 0 }}
                   animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.7, ease: 'easeOut' }}
+                  transition={{ duration: 0.9, ease: 'easeOut' }}
                 />
               </g>
             )
@@ -139,7 +150,7 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
             <g>
               <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={height - PAD.bottom} className="chart-crosshair" />
               {hoverRows.map(row => (
-                <circle key={row.label} cx={x(row.t)} cy={y(row.value)} r="4" fill={row.color} className="chart-dot" />
+                <circle key={row.label} cx={x(row.t)} cy={y(row.value)} r="4.5" fill={row.color} className="chart-dot" />
               ))}
             </g>
           )}
@@ -196,24 +207,36 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
   )
 }
 
-export function Sparkline({ values, color = 'var(--brand)', width = 120, height = 34, label }) {
+export function Sparkline({ values, color = 'var(--mint)', width = 120, height = 34, label }) {
+  const uid = useId().replaceAll(':', '')
   const clean = (values || []).filter(v => Number.isFinite(v))
   if (clean.length < 2) return null
   const min = Math.min(...clean)
   const max = Math.max(...clean)
   const span = max - min || 1
-  const points = clean.map((v, i) => (i / (clean.length - 1)) * width + ',' + (height - 3 - ((v - min) / span) * (height - 6))).join(' ')
+  const pts = clean.map((v, i) => [(i / (clean.length - 1)) * width, height - 3 - ((v - min) / span) * (height - 6)])
+  const line = pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')
+  const area = 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' L' + width + ' ' + height + ' L0 ' + height + ' Z'
   return (
     <svg className="sparkline" width={width} height={height} viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label={label || 'Trend'}>
-      <polyline points={points} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={width} cy={height - 3 - ((clean.at(-1) - min) / span) * (height - 6)} r="3" fill={color} />
+      <defs>
+        <linearGradient id={'spark-' + uid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={'url(#spark-' + uid + ')'} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={width} cy={pts.at(-1)[1]} r="3.2" fill={color} />
     </svg>
   )
 }
 
-// Semicircular balance gauge. value and threshold in the same unit (naira).
+// Semicircular balance gauge with gradient stroke and a dot marker at
+// the current value. value and threshold in the same unit (naira).
 export function BalanceGauge({ value, threshold, max, label }) {
   const reduce = useReducedMotion()
+  const uid = useId().replaceAll(':', '')
   const top = max || Math.max(value * 1.25, (threshold || 0) * 3, 100)
   const ratio = Math.max(0, Math.min(1, value / top))
   const thresholdRatio = threshold ? Math.max(0, Math.min(1, threshold / top)) : null
@@ -228,23 +251,42 @@ export function BalanceGauge({ value, threshold, max, label }) {
   const [ex, ey] = arc(1)
   const [vx, vy] = arc(ratio)
   const [tx, ty] = thresholdRatio == null ? [0, 0] : arc(thresholdRatio)
-  const tone = threshold && value < threshold ? 'var(--bad)' : threshold && value < threshold * 2 ? 'var(--warn)' : 'var(--ok)'
+  const low = threshold && value < threshold
+  const warn = threshold && value < threshold * 2
+  const gradStops = low
+    ? [['0%', 'var(--soft-coral)'], ['100%', 'var(--coral)']]
+    : warn
+      ? [['0%', 'var(--amber)'], ['100%', 'var(--amber-2)']]
+      : [['0%', 'var(--sky)'], ['55%', 'var(--mint)'], ['100%', 'var(--volt)']]
   return (
     <svg className="gauge" viewBox="0 0 200 112" role="img" aria-label={label || 'Balance gauge'}>
-      <path d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + ex + ' ' + ey} fill="none" stroke="var(--line-strong)" strokeWidth="13" strokeLinecap="round" />
+      <defs>
+        <linearGradient id={'gauge-' + uid} x1="0" y1="0" x2="1" y2="0">
+          {gradStops.map(([off, c]) => <stop key={off} offset={off} stopColor={c} />)}
+        </linearGradient>
+      </defs>
+      <path d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + ex + ' ' + ey} fill="none" stroke="var(--line-strong)" strokeWidth="13" strokeLinecap="round" opacity="0.55" />
       <motion.path
         d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + vx + ' ' + vy}
         fill="none"
-        stroke={tone}
+        stroke={'url(#gauge-' + uid + ')'}
         strokeWidth="13"
         strokeLinecap="round"
         initial={reduce ? false : { pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        transition={{ duration: 0.8, ease: 'easeOut' }}
+        transition={{ duration: 0.9, ease: 'easeOut' }}
+      />
+      <motion.circle
+        cx={vx} cy={vy} r="6.5"
+        fill="#fff" stroke="var(--ink)" strokeWidth="2.6"
+        initial={reduce ? false : { scale: 0, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.55, type: 'spring', stiffness: 300, damping: 18 }}
+        style={{ transformOrigin: vx + 'px ' + vy + 'px' }}
       />
       {thresholdRatio != null && (
         <g>
-          <line x1={tx} y1={ty - 9} x2={tx} y2={ty + 9} stroke="var(--ink)" strokeWidth="2.4" />
+          <line x1={tx} y1={ty - 10} x2={tx} y2={ty + 10} stroke="var(--ink)" strokeWidth="2.4" strokeLinecap="round" />
           <text x="100" y="10" textAnchor="middle" className="gauge-label">Low credit mark</text>
         </g>
       )}
@@ -256,7 +298,7 @@ export function ReadingsChart({ points }) {
   const [field, setField] = useState('voltage_mv')
   const series = useMemo(() => [{
     label: field === 'voltage_mv' ? 'Voltage' : 'Current',
-    color: field === 'voltage_mv' ? '#D97706' : '#16A34A',
+    color: field === 'voltage_mv' ? 'var(--amber)' : 'var(--mint)',
     points: (points || []).filter(p => p[field] != null).map(p => ({ t: Date.parse(p.recorded_at), v: Number(p[field]) / 1000 })),
   }], [points, field])
   return (
@@ -271,13 +313,12 @@ export function ReadingsChart({ points }) {
   )
 }
 
-// Vertical bar chart for session-style data (usage per period).
-export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '#16A34A' }) {
+// Vertical bar chart with rounded caps and a pastel on-brand palette.
+export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color }) {
   const clean = (bars || []).filter(b => b && Number.isFinite(b.v))
   if (!clean.length) return <p className="empty chart-empty">No usage recorded in this period yet.</p>
   const max = Math.max(...clean.map(b => b.v), 0.0001)
   const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: 2 }))
-  // Tiny kWh values read better as watt-hours on the axis.
   const fmtAxis = max < 0.05 && formatValue ? (v => Math.round(v * 1000) + ' Wh') : fmt
   const bw = 720 / clean.length
   return (
@@ -290,20 +331,21 @@ export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '
           </g>
         ))}
         {clean.map((b, i) => {
-          const h = Math.max(2, (b.v / max) * 180)
+          const h = Math.max(3, (b.v / max) * 180)
+          const w = Math.min(46, bw * 0.62)
           return (
             <g key={b.label + i}>
               <motion.rect
-                x={52 + i * bw + bw * 0.18}
+                x={52 + i * bw + (bw - w) / 2}
                 y={206 - h}
-                width={bw * 0.64}
+                width={w}
                 height={h}
-                rx="4"
-                fill={b.color || color}
+                rx={Math.min(11, w / 2)}
+                fill={b.color || color || PASTEL[i % PASTEL.length]}
                 initial={{ scaleY: 0 }}
                 animate={{ scaleY: 1 }}
                 style={{ transformOrigin: 'bottom', transformBox: 'fill-box' }}
-                transition={{ duration: 0.45, delay: Math.min(i * 0.03, 0.4), ease: 'easeOut' }}
+                transition={{ duration: 0.5, delay: Math.min(i * 0.04, 0.45), type: 'spring', stiffness: 160, damping: 20 }}
               >
                 <title>{b.label}: {fmt(b.v)}</title>
               </motion.rect>
@@ -314,6 +356,107 @@ export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '
           )
         })}
       </svg>
+    </div>
+  )
+}
+
+// Donut for share-of-total data (sales mix). Segments get pastel colors;
+// the center shows the total. Always paired with a labeled list beside it.
+export function DonutChart({ segments, centerLabel, centerValue, ariaLabel = 'Share chart' }) {
+  const reduce = useReducedMotion()
+  const clean = (segments || []).filter(s => s && s.value > 0)
+  const total = clean.reduce((sum, s) => sum + s.value, 0)
+  if (!total) return null
+  const r = 62
+  const c = 80
+  const circumference = 2 * Math.PI * r
+  let acc = 0
+  return (
+    <svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label={ariaLabel} style={{ flex: 'none' }}>
+      <circle cx={c} cy={c} r={r} fill="none" stroke="var(--line)" strokeWidth="17" />
+      {clean.map((s, i) => {
+        const frac = s.value / total
+        const dash = Math.max(0, frac * circumference - 3)
+        const offset = -acc * circumference
+        acc += frac
+        return (
+          <motion.circle
+            key={s.label + i}
+            cx={c} cy={c} r={r}
+            fill="none"
+            stroke={s.color || PASTEL[i % PASTEL.length]}
+            strokeWidth="17"
+            strokeLinecap="round"
+            strokeDasharray={dash + ' ' + circumference}
+            transform={'rotate(-90 ' + c + ' ' + c + ')'}
+            initial={reduce ? false : { strokeDashoffset: offset + dash }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.8, delay: i * 0.12, ease: 'easeOut' }}
+          >
+            <title>{s.label}: {Math.round(frac * 100)}%</title>
+          </motion.circle>
+        )
+      })}
+      <text x={c} y={c - 2} textAnchor="middle" className="donut-center" fontSize="17">{centerValue}</text>
+      <text x={c} y={c + 16} textAnchor="middle" className="donut-sub">{centerLabel}</text>
+    </svg>
+  )
+}
+
+// GitHub-style daily usage heatmap built from meter reading history.
+// points: [{ t, wh }] cumulative watt-hours. Renders the last 12 weeks;
+// days without readings stay empty cells, honestly.
+export function UsageHeatmap({ points }) {
+  const cells = useMemo(() => {
+    const sorted = [...(points || [])].filter(p => p && Number.isFinite(p.t) && Number.isFinite(p.wh)).sort((a, b) => a.t - b.t)
+    const byDay = new Map()
+    for (let i = 1; i < sorted.length; i++) {
+      const delta = Math.max(0, sorted[i].wh - sorted[i - 1].wh)
+      const day = new Date(sorted[i].t)
+      day.setHours(0, 0, 0, 0)
+      const key = day.getTime()
+      byDay.set(key, (byDay.get(key) || 0) + delta)
+    }
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    // Align to the Sunday 12 weeks back so columns are whole weeks.
+    const start = new Date(today)
+    start.setDate(start.getDate() - start.getDay() - 7 * 11)
+    const out = []
+    const max = Math.max(...byDay.values(), 1)
+    for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+      const key = d.getTime()
+      const wh = byDay.get(key)
+      const level = wh == null ? 0 : wh <= 0 ? 1 : Math.min(4, 1 + Math.floor((wh / max) * 3.999))
+      out.push({ key, wh, level, date: new Date(d) })
+    }
+    return out
+  }, [points])
+
+  const activeDays = cells.filter(c => c.wh != null).length
+  return (
+    <div>
+      <div className="heatmap" role="img" aria-label={'Daily energy usage heatmap for the last 12 weeks. ' + activeDays + ' days have readings.'}>
+        {cells.map(cell => (
+          <span
+            key={cell.key}
+            className={'heat-cell' + (cell.level ? ' heat-' + cell.level : '')}
+            title={cell.wh == null
+              ? dateTime.format(cell.date).split(' at ')[0] + ': no readings'
+              : dateTime.format(cell.date).split(' at ')[0] + ': ' + (cell.wh / 1000).toFixed(2) + ' kWh'}
+          />
+        ))}
+      </div>
+      <div className="heat-legend" aria-hidden="true">
+        <span>Less</span>
+        <span className="heat-cell" />
+        <span className="heat-cell heat-1" />
+        <span className="heat-cell heat-2" />
+        <span className="heat-cell heat-3" />
+        <span className="heat-cell heat-4" />
+        <span>More</span>
+        <span style={{ marginLeft: 10 }}>{activeDays} of {cells.length} days have readings</span>
+      </div>
     </div>
   )
 }

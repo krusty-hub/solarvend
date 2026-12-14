@@ -4,6 +4,9 @@ import { featureOf, isComingSoon, post, useFeatures } from '../api'
 import { Wordmark } from './Wordmark'
 import { Icon } from './Icon'
 import { ComingSoon, Notice, ThemeToggle, useNotice } from './common'
+import { EnergyScene } from './EnergyScene'
+import { Lottie } from './Lottie'
+import { sunPulse } from './lottieData'
 
 function initialMode() {
   const params = new URLSearchParams(window.location.search)
@@ -29,6 +32,14 @@ const TABS = [
   ['invite', 'Accept invite'],
 ]
 
+// Demo role quick-select. Prefills the demo email only; passwords are
+// never embedded in the page (they live in the run report).
+const DEMO_ROLES = [
+  { id: 'operator', label: 'Operator', icon: 'overview', email: 'admin@demo.solarvend.local' },
+  { id: 'agent', label: 'Agent', icon: 'cash', email: 'agent@demo.solarvend.local' },
+  { id: 'customer', label: 'Customer', icon: 'home', email: 'customer@demo.solarvend.local' },
+]
+
 function PasswordField({ label, name, autoComplete }) {
   const [shown, setShown] = useState(false)
   return (
@@ -50,11 +61,13 @@ function PasswordField({ label, name, autoComplete }) {
   )
 }
 
-export function Login({ onLogin }) {
+export function Login({ onLogin, onBack }) {
   const start = initialMode()
   const [mode, setMode] = useState(start.mode)
   const [busy, setBusy] = useState(false)
   const [shake, setShake] = useState(0)
+  const [email, setEmail] = useState('')
+  const [demoRole, setDemoRole] = useState('')
   const [status, notice] = useNotice()
   const features = useFeatures()
   const emailSoon = isComingSoon(features, 'email_smtp')
@@ -63,6 +76,11 @@ export function Login({ onLogin }) {
   function switchMode(next) {
     setMode(next)
     notice.clear()
+  }
+
+  function pickRole(role) {
+    setDemoRole(role.id)
+    setEmail(role.email)
   }
 
   async function submit(event) {
@@ -105,9 +123,14 @@ export function Login({ onLogin }) {
     <main className="login">
       <div className="login-brand">
         <Wordmark />
-        <div className="sun-grid" aria-hidden="true" />
+        <div className="login-scene" aria-hidden="true">
+          <EnergyScene pv={5656} load={240} soc={72} inverterStatus="online" illustration />
+        </div>
         <div className="login-brand-copy">
-          <h2>Prepaid power for solar mini-grids, run from one control room.</h2>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <Lottie data={sunPulse} className="sun-lottie" label="Pulsing sun animation" />
+            <h2>Prepaid power for solar mini-grids, run from one control room.</h2>
+          </div>
           <p>SolarVend meters every connection, sells credit through agents, and watches feeder losses so operators see problems before customers do.</p>
           <div className="proof-points">
             <div className="proof-point">
@@ -126,13 +149,21 @@ export function Login({ onLogin }) {
         </div>
       </div>
       <div className="login-content">
-        <div className="login-theme"><ThemeToggle /></div>
+        <div className="login-theme">
+          {onBack && (
+            <button type="button" className="btn btn-ghost btn-small" onClick={onBack}>
+              <Icon name="arrowRight" size={14} /> Back to overview
+            </button>
+          )}
+          <ThemeToggle />
+        </div>
         <motion.form
           className="login-card"
           onSubmit={submit}
           key={shake}
-          animate={reduce || !shake ? { x: 0 } : { x: [0, -7, 7, -4, 0] }}
-          transition={{ duration: 0.3 }}
+          initial={reduce ? false : { opacity: 0, y: 18 }}
+          animate={reduce || !shake ? { x: 0, opacity: 1, y: 0 } : { x: [0, -7, 7, -4, 0], opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, type: 'spring', stiffness: 160, damping: 22 }}
         >
           <div className="mode-tabs" role="tablist" aria-label="Sign in options">
             {TABS.map(([value, labelText]) => (
@@ -145,17 +176,39 @@ export function Login({ onLogin }) {
                 onClick={() => switchMode(value)}
               >
                 {activeTab === value && <motion.span className="mode-tab-bg" layoutId="login-tab" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
-                {labelText}
+                <span>{labelText}</span>
               </button>
             ))}
           </div>
           <div className="eyebrow">SOLARVEND</div>
           <h1>{heading}</h1>
           <p className="login-sub">{sub}</p>
+          {mode === 'login' && (
+            <>
+              <span className="field-label">Explore the demo as</span>
+              <div className="role-chips" role="group" aria-label="Demo role quick select">
+                {DEMO_ROLES.map(role => (
+                  <button
+                    key={role.id}
+                    type="button"
+                    className="role-chip"
+                    aria-pressed={demoRole === role.id}
+                    onClick={() => pickRole(role)}
+                  >
+                    <Icon name={role.icon} size={15} /> {role.label}
+                  </button>
+                ))}
+              </div>
+              <p className="role-hint">Picking a role fills the demo email. Demo passwords are in the run report shared with you.</p>
+            </>
+          )}
           {(mode === 'login' || mode === 'forgot') && (
             <label className="field">
               <span className="field-label">Email</span>
-              <input name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
+              <input
+                name="email" type="email" autoComplete="email" required placeholder="you@example.com"
+                value={email} onChange={e => { setEmail(e.target.value); setDemoRole('') }}
+              />
             </label>
           )}
           {mode === 'invite' && (
