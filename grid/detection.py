@@ -31,13 +31,22 @@ def classify(feeder, children):
 
 def _open_alert(db, meter_id, kind, detail, operator_id=None, site_id=None,
                 customer_id=None, severity="warning"):
-    existing = db.execute(
-        """SELECT id FROM alerts WHERE kind=%s AND cleared_at IS NULL
-             AND resolved_at IS NULL
-             AND ((%s IS NOT NULL AND meter_id=%s)
-                  OR (%s IS NULL AND site_id=%s))""",
-        (kind, meter_id, meter_id, meter_id, site_id),
-    ).fetchone()
+    # Branch in Python instead of "%s IS NOT NULL" in SQL: PostgreSQL
+    # cannot infer the type of a parameter used only in an IS NOT NULL
+    # check, which made every worker scan fail with IndeterminateDatatype
+    # as soon as any alert condition triggered.
+    if meter_id is not None:
+        existing = db.execute(
+            """SELECT id FROM alerts WHERE kind=%s AND cleared_at IS NULL
+                 AND resolved_at IS NULL AND meter_id=%s""",
+            (kind, meter_id),
+        ).fetchone()
+    else:
+        existing = db.execute(
+            """SELECT id FROM alerts WHERE kind=%s AND cleared_at IS NULL
+                 AND resolved_at IS NULL AND meter_id IS NULL AND site_id=%s""",
+            (kind, site_id),
+        ).fetchone()
     if existing:
         return False
     db.execute(

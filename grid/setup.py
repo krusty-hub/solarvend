@@ -172,6 +172,14 @@ def seed_demo():
     passwd.write_text("".join(f"{user}:{key}\n" for user, key in users.items()))
     passwd.chmod(0o600)
     subprocess.run(["mosquitto_passwd", "-U", str(passwd)], check=True)
+    with psycopg.connect(DATABASE_URL) as db:
+        feeder_ids = {
+            row[0]
+            for row in db.execute(
+                "SELECT feeder_meter_id FROM feeders WHERE operator_id=%s",
+                (data["operator_id"],),
+            ).fetchall()
+        }
     for meter_id in data["meters"]:
         acl.extend([
             f"user {meter_id}",
@@ -182,6 +190,12 @@ def seed_demo():
             f"topic read {ROOT}/{meter_id}/ack",
             f"topic read {ROOT}/{meter_id}/cmd",
         ])
+        if meter_id in feeder_ids:
+            # Site gateways publish PV, battery, and inverter health
+            # signed with a feeder credential. Ingest verifies the
+            # HMAC against feeder credentials for that site, the ACL
+            # only needs to let feeder meters reach the topic.
+            acl.append("topic write grid/+/+/site/telemetry")
     (LOCAL / "acl").write_text("\n".join(acl) + "\n")
     (LOCAL / "mosquitto.conf").write_text(
         f"listener {MQTT_PORT} 127.0.0.1\nallow_anonymous false\n"
