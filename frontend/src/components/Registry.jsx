@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { itemsOf, patch, post, qs, upload, useFetch } from '../api'
 import { bpsToPercent, formBody, kindLabel, memberSince, newReference, ngn, toKobo } from '../utils'
 import { EmptyState, Field, IdSelect, Notice, Pagination, Panel, Pill, RecordTable, SearchInput, SelectField, Skeleton, statusPill, useNotice } from './common'
@@ -262,7 +263,9 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
               <Field label="Address"><input name="address" placeholder="House and street" /></Field>
             </CreateForm>
           </div>
+          <AnimatePresence initial={false}>
           {selectedCustomer && (
+            <motion.div key={'edit-customer-' + selectedCustomer.id} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 27 }} style={{ overflow: 'hidden' }}>
             <CreateForm key={selectedCustomer.id} title={'Edit ' + selectedCustomer.name} sub="Update customer details" submitLabel="Save customer"
               onSubmit={form => patch('/v1/customers/' + encodeURIComponent(selectedCustomer.id), formBody(form)).then(bump)}>
               <Field label="Name"><input name="name" defaultValue={selectedCustomer.name || ''} /></Field>
@@ -271,7 +274,9 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
               {classSelect(selectedCustomer.customer_class || 'household')}
               <Field label="Address"><input name="address" defaultValue={selectedCustomer.address || ''} /></Field>
             </CreateForm>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
       )}
 
@@ -305,7 +310,9 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
               <IdSelect name="customer_id" label="Customer" items={customers.items} loading={customers.loading} />
             </CreateForm>
           </div>
+          <AnimatePresence initial={false}>
           {selectedMeter && (
+            <motion.div key={'edit-meter-' + selectedMeter.id} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 27 }} style={{ overflow: 'hidden' }}>
             <CreateForm key={selectedMeter.id} title={'Edit meter ' + selectedMeter.id} sub="Update label, kind or status" submitLabel="Save meter"
               onSubmit={form => patch('/v1/meters/' + encodeURIComponent(selectedMeter.id), formBody(form)).then(bump)}>
               <Field label="Label"><input name="label" defaultValue={selectedMeter.label || ''} /></Field>
@@ -320,7 +327,9 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
                 <option value="maintenance">Maintenance</option>
               </SelectField>
             </CreateForm>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
       )}
 

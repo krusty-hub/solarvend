@@ -3,6 +3,7 @@ import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { ALL_ROLES, formBody, kwh, labelOf, memberSince, newReference, ngn, ngnKobo, roleLabel, toKobo, when } from '../utils'
 import { ComingSoon, EmptyState, Field, IdSelect, Notice, Pagination, Panel, Pill, RecordTable, SelectField, Skeleton, StatCard, statusPill, useNotice } from './common'
 import { Icon } from './Icon'
+import { DonutChart, PASTEL } from './Chart'
 
 // Tariff rates are stored as subunits per watt-hour. Operators think in
 // naira per kWh, so the form converts: naira per kWh x 100 = stored rate.
@@ -328,14 +329,37 @@ export function ReportsPage() {
           <div className="summary-grid">
             <div className="summary-card">
               <h3><Icon name="cash" size={17} /> Sales by provider</h3>
-              <div className="mono" style={{ fontSize: 26, fontWeight: 600 }}>{ngnKobo(totalSalesKobo)}</div>
+              <div className="summary-big">{ngnKobo(totalSalesKobo)}</div>
               <p className="small" style={{ marginBottom: 8 }}>{totalSalesCount} successful payment{totalSalesCount === 1 ? '' : 's'} in this period. This matches the dashboard sales figure for today.</p>
-              {sales.length ? sales.map((row, i) => (
-                <div className="provider-row" key={i}>
-                  <span>{PROVIDER_LABELS[row.provider] || labelOf(row.provider || 'Payment')}<span className="cell-sub">{CHANNEL_LABELS[row.channel] || labelOf(row.channel || '')} | {row.count} payment{row.count === 1 ? '' : 's'}</span></span>
-                  <strong className="mono">{ngnKobo(row.total_kobo)}</strong>
+              {sales.length ? (
+                <div className="donut-wrap">
+                  <DonutChart
+                    segments={sales.map((row, i) => ({
+                      label: PROVIDER_LABELS[row.provider] || labelOf(row.provider || 'Payment'),
+                      value: row.total_kobo || 0,
+                      color: PASTEL[i % PASTEL.length],
+                    }))}
+                    centerValue={ngnKobo(totalSalesKobo)}
+                    centerLabel="total sales"
+                    ariaLabel="Sales mix by provider"
+                  />
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    {sales.map((row, i) => (
+                      <div key={i} style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
+                          <span>
+                            <span className="legend-swatch" style={{ background: PASTEL[i % PASTEL.length], marginRight: 7 }} aria-hidden="true" />
+                            {PROVIDER_LABELS[row.provider] || labelOf(row.provider || 'Payment')}
+                            <span className="cell-sub">{CHANNEL_LABELS[row.channel] || labelOf(row.channel || '')} | {row.count} payment{row.count === 1 ? '' : 's'}</span>
+                          </span>
+                          <strong className="mono">{ngnKobo(row.total_kobo)}</strong>
+                        </div>
+                        <div className="provider-bar" style={{ width: Math.max(4, ((row.total_kobo || 0) / Math.max(1, totalSalesKobo)) * 100) + '%', background: PASTEL[i % PASTEL.length] }} aria-hidden="true" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              )) : <p className="small">No successful payments in this period yet.</p>}
+              ) : <p className="small">No successful payments in this period yet.</p>}
             </div>
             <div className="summary-card">
               <h3><Icon name="bolt" size={17} /> Energy usage</h3>

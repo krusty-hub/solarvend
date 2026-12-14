@@ -3,8 +3,11 @@ import { featureOf, isComingSoon, itemsOf, post, qs, useFeatures, useFetch } fro
 import { ageOf, bpsToPercent, initialsOf, kwh, labelOf, memberSince, newReference, ngn, ngnKobo, seen, subunitsToNaira, supplyState, timeShort, toKobo, volt } from '../utils'
 import { ComingSoon, CountUp, EmptyState, Field, LiveBadge, Notice, Pagination, Panel, Pill, SearchInput, Skeleton, StatCard, useLiveReload, useNotice } from './common'
 import { Icon } from './Icon'
-import { BalanceGauge, BarChart, LineChart } from './Chart'
+import { BalanceGauge, BarChart, LineChart, UsageHeatmap } from './Chart'
 import { Signal } from './Wordmark'
+import { Lottie } from './Lottie'
+import { successCheck } from './lottieData'
+import { AnimatePresence, motion } from 'motion/react'
 
 function checkoutUrl(result) {
   if (!result?.checkout) return null
@@ -32,22 +35,34 @@ const TX_META = {
   grace: { label: 'Grace credit', icon: 'shield', out: false },
 }
 
-function TxRow({ item }) {
+function TxRow({ item, fresh = false }) {
   const meta = TX_META[item.kind] || { label: labelOf(item.kind || 'Transaction'), icon: 'receipt', out: item.amount < 0 }
   const credit = item.amount >= 0
   return (
-    <div className="tx-row">
+    <motion.div
+      className="tx-row"
+      layout
+      initial={{ opacity: 0, y: -12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+    >
       <span className={'tx-icon' + (credit ? '' : ' out')}><Icon name={meta.icon} size={18} /></span>
       <div className="tx-main">
-        <strong>{meta.label}</strong>
+        <strong>{meta.label} {fresh && <span className="pill pill-fresh">just now</span>}</strong>
         <span>{seen(item.recorded_at)}{item.meter_id ? ' | Meter ' + item.meter_id : ''}</span>
       </div>
       <div className={'tx-amount ' + (credit ? 'credit' : 'debit')}>
         {credit ? '+' : '-'}{ngn(Math.abs(item.amount))}
         <small>Balance {ngn(item.balance)}</small>
       </div>
-    </div>
+    </motion.div>
   )
+}
+
+const isFreshTx = item => {
+  const t = Date.parse(item.recorded_at || '')
+  return Number.isFinite(t) && Date.now() - t < 150000
 }
 
 function UsagePanel({ meter, statementItems, statementLoading }) {
@@ -82,7 +97,7 @@ function UsagePanel({ meter, statementItems, statementLoading }) {
 
   const balanceSeries = useMemo(() => [{
     label: 'Balance',
-    color: '#16A34A',
+    color: 'var(--mint)',
     points: [...statementItems]
       .filter(item => item.balance != null && item.recorded_at)
       .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at))
@@ -136,6 +151,13 @@ function UsagePanel({ meter, statementItems, statementLoading }) {
           ))}
         </div>
       )}
+      <div className="panel-body" style={{ paddingTop: 4 }}>
+        <h3 style={{ marginBottom: 4 }}><Icon name="heat" size={16} /> Daily usage, last 12 weeks</h3>
+        <p className="small" style={{ marginBottom: 8 }}>Each square is one day. Brighter means more energy used. Days without readings stay empty.</p>
+        {history.loading && !history.data ? <Skeleton rows={2} /> : (
+          <UsageHeatmap points={points.map(p => ({ t: Date.parse(p.recorded_at), wh: p.wh }))} />
+        )}
+      </div>
     </Panel>
   )
 }
@@ -151,6 +173,7 @@ export function CustomerWorkspace({ user }) {
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState('')
   const [amount, setAmount] = useState('1000')
+  const [topupDone, setTopupDone] = useState(false)
   const pending = useRef(null)
   const data = workspace.data
   const features = useFeatures()
@@ -179,6 +202,7 @@ export function CustomerWorkspace({ user }) {
         return
       }
       pending.current = null
+      if (result?.credited) setTopupDone(true)
       notice.ok(result?.credited ? 'Credit added to your meter.' : 'Top-up submitted. Your balance will update once payment is confirmed.')
       workspace.reload()
       statement.reload()
@@ -341,6 +365,23 @@ export function CustomerWorkspace({ user }) {
         <div className="stack">
           <Panel title="Top up" sub="Add prepaid credit to your account">
             <form className="panel-body" id="topup" onSubmit={topup}>
+              <AnimatePresence>
+                {topupDone && (
+                  <motion.div
+                    className="success-hero"
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+                    role="status"
+                  >
+                    <Lottie data={successCheck} loop={false} className="success-lottie" label="Top-up credited animation" />
+                    <h3 style={{ fontSize: 17 }}>Credit added</h3>
+                    <p className="small">Your new balance is in the hero above and on your statement.</p>
+                    <button type="button" className="btn btn-small" style={{ marginTop: 10 }} onClick={() => setTopupDone(false)}>Top up again</button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               {data.is_demo ? (
                 <p className="info-banner demo"><Icon name="info" size={17} /><span><strong>Demo mode.</strong> Top-ups add test credit instantly, no real money moves.</span></p>
               ) : (
@@ -405,7 +446,9 @@ export function CustomerWorkspace({ user }) {
         ) : (
           <>
             <div className="tx-list">
-              {itemsOf(statement.data).map((item, i) => <TxRow key={(item.reference || '') + i} item={item} />)}
+              <AnimatePresence initial={false}>
+                {itemsOf(statement.data).map((item, i) => <TxRow key={(item.reference || '') + i} item={item} fresh={isFreshTx(item)} />)}
+              </AnimatePresence>
             </div>
             <Pagination page={page} total={statement.data?.total ?? itemsOf(statement.data).length} pageSize={20} onPage={setPage} />
           </>
@@ -638,7 +681,7 @@ export function AgentWorkspace() {
             {step === 4 && receipt && (
               <>
                 <div className="success-hero">
-                  <span className="success-icon"><Icon name="check" size={28} /></span>
+                  <Lottie data={successCheck} loop={false} className="success-lottie" label="Top-up credited animation" />
                   <h3 style={{ fontSize: 18 }}>Top-up credited</h3>
                   <p>{receipt.customer} received ₦{receipt.amountNaira.toLocaleString('en-NG')} of credit.</p>
                 </div>
@@ -660,16 +703,26 @@ export function AgentWorkspace() {
           <Panel title="Recent sales" sub="Sales you complete in this session">
             {sessionSales.length ? (
               <div className="tx-list">
-                {sessionSales.map((sale, i) => (
-                  <div className="tx-row" key={sale.reference + i}>
-                    <span className="tx-icon"><Icon name="cash" size={18} /></span>
-                    <div className="tx-main">
-                      <strong>{sale.customer}</strong>
-                      <span>Meter {sale.meter || 'n/a'} | Commission ₦{sale.commissionNaira.toLocaleString('en-NG', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                    <div className="tx-amount credit">₦{sale.amountNaira.toLocaleString('en-NG')}</div>
-                  </div>
-                ))}
+                <AnimatePresence initial={false}>
+                  {sessionSales.map((sale, i) => (
+                    <motion.div
+                      className="tx-row"
+                      key={sale.reference + i}
+                      layout
+                      initial={{ opacity: 0, y: -12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+                    >
+                      <span className="tx-icon"><Icon name="cash" size={18} /></span>
+                      <div className="tx-main">
+                        <strong>{sale.customer} {i === 0 && <span className="pill pill-fresh">just now</span>}</strong>
+                        <span>Meter {sale.meter || 'n/a'} | Commission ₦{sale.commissionNaira.toLocaleString('en-NG', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="tx-amount credit">₦{sale.amountNaira.toLocaleString('en-NG')}</div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               </div>
             ) : (
               <EmptyState icon="receipt" title="No sales yet this session" copy="Completed sales appear here with their commission. Your totals for today are in the cards above." />

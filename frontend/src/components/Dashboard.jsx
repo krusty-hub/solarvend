@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { ageOf, labelOf, ngnKobo, time, watts } from '../utils'
-import { ComingSoon, CountUp, EmptyState, LiveBadge, Notice, Pagination, Panel, Pill, Skeleton, StatCard, useLiveReload, useNotice } from './common'
+import { ComingSoon, CountUp, EmptyState, LiveBadge, Notice, Pagination, Panel, Pill, RangeBar, Skeleton, StatCard, useLiveReload, useNotice } from './common'
 import { Icon } from './Icon'
 import { LineChart, Sparkline } from './Chart'
+import { EnergyScene } from './EnergyScene'
 
 const KIND_TITLES = {
   low_balance: 'Low balance',
@@ -37,6 +38,16 @@ export function AlertRows({ items, onChanged, grouped = false }) {
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState(null)
   const [openForm, setOpenForm] = useState(null)
+  // Alerts that arrive after the first render slide in with a fresh
+  // marker, so a live queue feels alive without shouting.
+  const seenIds = useRef(null)
+  if (seenIds.current === null) seenIds.current = new Set(items.map(i => i.id))
+  const isFresh = item => {
+    const opened = Date.parse(item.opened_at || item.created_at || '')
+    if (Number.isFinite(opened) && Date.now() - opened < 150000) return true
+    return !seenIds.current.has(item.id)
+  }
+  items.forEach(i => seenIds.current.add(i.id))
   const needUsers = openForm?.kind === 'assign' || items.some(item => (item.assigned_to ?? item.assigned_user_id) != null)
   const users = useUsers(needUsers)
   const userName = id => {
@@ -79,15 +90,16 @@ export function AlertRows({ items, onChanged, grouped = false }) {
       <motion.li
         key={item.id}
         layout
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, y: -14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
+        transition={{ type: 'spring', stiffness: 260, damping: 26 }}
       >
         <span className={'alert-icon ' + sev}><Icon name={resolved ? 'check' : 'alert'} size={18} /></span>
         <div className="alert-main">
           <strong>{alertTitle(item)}</strong>
           <div className="alert-meta">
+            {!resolved && isFresh(item) && <span className="pill pill-fresh">just now</span>}
             {item.label && <span>{item.label}</span>}
             {item.meter_id != null && <span className="mono">{item.meter_id}</span>}
             <span>{ageOf(item.opened_at || item.created_at)}</span>
@@ -156,51 +168,6 @@ export function AlertRows({ items, onChanged, grouped = false }) {
   )
 }
 
-function EnergyFlow({ health }) {
-  if (!health) return null
-  const pv = health.pv_w ?? 0
-  const load = health.load_w ?? 0
-  const soc = health.battery_soc ?? 0
-  const charging = pv > load
-  const node = (x, y, w, title, value, sub, iconPath) => (
-    <g>
-      <rect x={x} y={y} width={w} height="86" rx="12" className="flow-node" />
-      <g transform={'translate(' + (x + 14) + ' ' + (y + 13) + ') scale(0.92)'} stroke="var(--accent)" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round">{iconPath}</g>
-      <text x={x + 44} y={y + 27} className="flow-node-title">{title}</text>
-      <text x={x + 14} y={y + 56} className="flow-node-value">{value}</text>
-      <text x={x + 14} y={y + 74} className="flow-node-sub">{sub}</text>
-    </g>
-  )
-  const panelIcon = <><path d="m5 5 14 3-2 8H5Z" /><path d="M9.6 6.2 8.6 16M14.2 7.1l-1 8.9M4.6 10.6l14.6 1.2" /><path d="M12 16v3M8.5 20.5h7" /></>
-  const inverterIcon = <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M7.5 14.5c1.5-3 3-3 4.5 0s3 3 4.5 0" /></>
-  const loadIcon = <path d="M13 2.8 5.2 13.2h5L8.8 21.2 18.4 10h-5.2Z" />
-  const batteryIcon = <><rect x="3" y="8" width="15" height="9" rx="2" /><path d="M21 11v3M6.5 11v3M10 11v3" /></>
-  return (
-    <div className="flow-wrap">
-      <svg className="flow-svg" viewBox="0 0 720 300" role="img" aria-label={'Energy flow. Solar PV ' + watts(pv) + ', load ' + watts(load) + ', battery ' + soc + ' percent, inverter ' + (health.inverter_status || 'unknown') + '.'}>
-        <path d="M190 78 H292" className="flow-link" />
-        <path d="M190 78 H292" className="flow-dash" />
-        <path d="M442 78 H544" className="flow-link" />
-        <path d="M442 78 H544" className="flow-dash green" />
-        <path d="M367 121 V196" className="flow-link" />
-        <path d={charging ? 'M367 121 V196' : 'M367 196 V121'} className="flow-dash blue" />
-        {node(30, 35, 160, 'Solar PV', watts(pv) || '0 W', 'Current generation', panelIcon)}
-        {node(292, 35, 150, 'Inverter', health.inverter_status === 'online' ? 'Online' : labelOf(health.inverter_status || 'Unknown'), 'Site inverter', inverterIcon)}
-        {node(544, 35, 150, 'Load', watts(load) || '0 W', 'Inverter output', loadIcon)}
-        <g>
-          <rect x="292" y="196" width="150" height="86" rx="12" className="flow-node" />
-          <g transform="translate(306 209) scale(0.92)" stroke="var(--info)" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round">{batteryIcon}</g>
-          <text x="336" y="223" className="flow-node-title">Battery</text>
-          <text x="306" y="250" className="flow-node-value">{soc}%</text>
-          <text x="306" y="276" className="flow-node-sub">{charging ? 'Charging from surplus PV' : 'Supplying the load'}</text>
-        </g>
-        <rect x="306" y="256" width="122" height="7" rx="3.5" fill="var(--muted-soft)" />
-        <rect x="306" y="256" width={Math.max(4, (122 * Math.min(100, soc)) / 100)} height="7" rx="3.5" fill="var(--info)" />
-      </svg>
-    </div>
-  )
-}
-
 function FeederHealth({ meters, feeders, loading }) {
   const rows = useMemo(() => {
     const byFeeder = new Map()
@@ -243,10 +210,11 @@ function FeederHealth({ meters, feeders, loading }) {
               {loss == null ? (
                 <span className="loss-label">Loss not measurable yet</span>
               ) : (
-                <>
-                  <div className="loss-track"><div className={'loss-fill loss-' + tone} style={{ width: Math.max(2, Math.min(100, loss)) + '%' }} /></div>
-                  <span className="loss-label">{loss.toFixed(1)}% loss | {tone === 'ok' ? 'healthy' : tone === 'warn' ? 'watch' : 'investigate'}</span>
-                </>
+                <RangeBar
+                  percent={(loss / 25) * 100}
+                  label={loss.toFixed(1) + '% loss'}
+                  pill={<Pill tone={tone}>{tone === 'ok' ? 'Healthy' : tone === 'warn' ? 'Watch' : 'Loss high'}</Pill>}
+                />
               )}
             </div>
             <Pill tone={feederMeter?.wh == null ? 'muted' : feederMeter?.online ? 'ok' : 'warn'}>{statusText}</Pill>
@@ -265,7 +233,7 @@ function LoadChart({ meters }) {
     useFetch(feederMeters[1] ? '/v1/meters/' + feederMeters[1].id + '/history' + qs({ page: 1, page_size: 100 }) : null),
     useFetch(feederMeters[2] ? '/v1/meters/' + feederMeters[2].id + '/history' + qs({ page: 1, page_size: 100 }) : null),
   ]
-  const colors = ['#16A34A', '#D97706', '#2563EB']
+  const colors = ['var(--mint)', 'var(--amber)', 'var(--sky)']
   const series = feederMeters.map((meter, i) => {
     let points = itemsOf(histories[i].data)
       .filter(p => p.power_w != null)
@@ -286,7 +254,7 @@ function LoadChart({ meters }) {
     <>
       <div className="chart-legend" style={{ padding: '12px 20px 0' }}>
         <span className="legend-item">Total feeder throughput {historiesLoading && totalKw === 0 ? <span className="skeleton" style={{ width: 64, height: 16, display: 'inline-block', verticalAlign: 'middle' }} /> : <strong className="mono">{totalKw.toFixed(1)} kW</strong>}</span>
-        <Sparkline values={sparkValues} color="#16A34A" label="Load trend" />
+        <Sparkline values={sparkValues} color="var(--mint)" label="Load trend" />
         <span style={{ marginLeft: 'auto' }} className="segmented" role="group" aria-label="Chart range">
           {[['all', 'All readings'], ['1h', 'Last hour'], ['6h', 'Last 6 hours']].map(([value, labelText]) => (
             <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{labelText}</button>
@@ -413,7 +381,7 @@ export function Dashboard({ goTo }) {
           <Panel title="Energy flow" sub="Solar, battery and load at the site, live">
             {health ? (
               <>
-                <EnergyFlow health={health} />
+                <EnergyScene pv={health.pv_w ?? 0} load={health.load_w ?? 0} soc={health.battery_soc ?? 0} inverterStatus={health.inverter_status || 'unknown'} />
                 <div className="panel-body" style={{ paddingTop: 4 }}>
                   <div className="telemetry-grid">
                     <div className="telemetry-tile">

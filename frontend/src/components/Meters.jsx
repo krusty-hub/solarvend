@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { itemsOf, patch, post, qs, useFetch } from '../api'
 import { ageOf, amps, formBody, kindLabel, kwh, ngn, seen, subunitsToNaira, supplyState, volt, watts } from '../utils'
-import { ConfirmDialog, CredentialModal, Drawer, EmptyState, IdSelect, LiveBadge, Notice, Pagination, Panel, Pill, SearchInput, SelectField, Skeleton, useLiveReload, useNotice } from './common'
+import { ConfirmDialog, CredentialModal, Drawer, EmptyState, IdSelect, LiveBadge, Notice, Pagination, Panel, Pill, RangeBar, SearchInput, SelectField, Skeleton, useLiveReload, useNotice } from './common'
 import { Icon } from './Icon'
 import { BalanceGauge, ReadingsChart } from './Chart'
 import { Signal } from './Wordmark'
@@ -103,7 +103,7 @@ function MeterDrawer({ meter, onClose, onChanged }) {
         onConfirm={async () => { await confirm.run(); setConfirm(null) }}
       />
       <div className="meter-head">
-        <span className="meter-serial">{meter.id}</span>
+        <motion.span className="meter-serial" layoutId={'meter-identity-' + meter.id} transition={{ type: 'spring', stiffness: 300, damping: 30 }}>{meter.id}</motion.span>
         <Pill tone="brand">{kindLabel(meter.kind)}</Pill>
         <Signal online={meter.online} />
         <SupplyPill meter={meter} />
@@ -120,6 +120,15 @@ function MeterDrawer({ meter, onClose, onChanged }) {
               label={'Balance ' + ngn(meter.balance) + (lowBalanceNaira ? ', low credit mark at ₦' + lowBalanceNaira.toLocaleString('en-NG') : '')}
             />
             <div className="mono" style={{ fontSize: 26, fontWeight: 600, marginTop: -18 }}>{ngn(meter.balance)}</div>
+            <div style={{ maxWidth: 320, margin: '14px auto 4px', textAlign: 'left' }}>
+              <RangeBar
+                percent={lowBalanceNaira ? (subunitsToNaira(meter.balance) / (lowBalanceNaira * 3)) * 100 : 60}
+                label={lowBalanceNaira ? 'Low credit mark ₦' + lowBalanceNaira.toLocaleString('en-NG') : 'Prepaid credit'}
+                pill={lowBalanceNaira && subunitsToNaira(meter.balance) < lowBalanceNaira
+                  ? <Pill tone="bad">Low credit</Pill>
+                  : <Pill tone="ok">Credit OK</Pill>}
+              />
+            </div>
             <p className="small">
               {lowBalanceNaira && subunitsToNaira(meter.balance) < lowBalanceNaira
                 ? 'Below the low credit mark of ₦' + lowBalanceNaira.toLocaleString('en-NG') + '.'
@@ -331,6 +340,7 @@ export function MetersPage() {
     })
   }, [all, query, kind, statusFilter, siteId, sort])
 
+  const maxBalance = Math.max(1, ...all.filter(m => m.kind !== 'feeder').map(m => subunitsToNaira(m.balance)))
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize)
   const current = selectedId ? all.find(m => String(m.id) === String(selectedId)) : null
   const loading = pageA.loading && !pageA.data
@@ -425,8 +435,23 @@ export function MetersPage() {
                       onClick={() => setSelectedId(item.id)}
                     >
                       <td>
-                        <button type="button" className="meter-link" onClick={e => { e.stopPropagation(); setSelectedId(item.id) }}>{item.id}</button>
-                        {item.label && <span className="cell-sub">{item.label}</span>}
+                        <span className="meter-cell">
+                          <span className={'meter-glyph' + (item.kind === 'feeder' ? ' feeder' : '')} aria-hidden="true">
+                            <Icon name={item.kind === 'feeder' ? 'feeder' : 'meter'} size={17} />
+                          </span>
+                          <span>
+                            <motion.button
+                              type="button"
+                              className="meter-link"
+                              layoutId={'meter-identity-' + item.id}
+                              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                              onClick={e => { e.stopPropagation(); setSelectedId(item.id) }}
+                            >
+                              {item.id}
+                            </motion.button>
+                            {item.label && <span className="cell-sub">{item.label}</span>}
+                          </span>
+                        </span>
                       </td>
                       <td>{item.kind === 'feeder' ? <span className="muted">Feeder meter</span> : item.customer_name || (item.customer_id != null ? 'Customer #' + item.customer_id : <span className="muted">Unassigned</span>)}</td>
                       <td><Pill tone={item.kind === 'feeder' ? 'accent' : 'brand'}>{kindLabel(item.kind)}</Pill></td>
@@ -434,7 +459,16 @@ export function MetersPage() {
                         <Signal online={item.online} />
                         {item.status && item.status !== 'active' && <span className="cell-sub">{item.status}</span>}
                       </td>
-                      <td className="numeric">{item.kind === 'feeder' ? <span className="dash-cell" title="Feeder meters do not hold customer credit">n/a (feeder)</span> : ngn(item.balance)}</td>
+                      <td className="numeric">
+                        {item.kind === 'feeder' ? <span className="dash-cell" title="Feeder meters do not hold customer credit">n/a (feeder)</span> : (
+                          <>
+                            {ngn(item.balance)}
+                            <span className={'balance-bar' + (subunitsToNaira(item.balance) < 200 ? ' low' : '')} role="img" aria-label={'Balance ' + ngn(item.balance)}>
+                              <span style={{ width: Math.max(3, Math.min(100, (subunitsToNaira(item.balance) / maxBalance) * 100)) + '%' }} />
+                            </span>
+                          </>
+                        )}
+                      </td>
                       <td><SupplyPill meter={item} /></td>
                       <td className="numeric">{volt(item.voltage_mv) || <Dash />}</td>
                       <td className="numeric">{amps(item.current_ma) || <Dash />}</td>
