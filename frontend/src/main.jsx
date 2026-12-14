@@ -141,12 +141,10 @@ function Workspace({ user, onLogout }) {
               Your account role ({roleLabel(user.role)}) does not have a workspace yet. Contact your operator admin.
             </p>
           )}
-          <AnimatePresence mode="wait">
-            <motion.div
+          <motion.div
               key={page}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
             >
               {page === 'Dashboard' && <Dashboard goTo={go} />}
@@ -159,8 +157,7 @@ function Workspace({ user, onLogout }) {
               {page === 'Integrations' && <IntegrationsPage />}
               {page === 'Agent' && <AgentWorkspace />}
               {page === 'Customer' && <CustomerWorkspace user={user} />}
-            </motion.div>
-          </AnimatePresence>
+          </motion.div>
         </main>
       </div>
 

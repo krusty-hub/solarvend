@@ -153,13 +153,13 @@ export function statusPill(status) {
 
 // Generic table over record objects. columns: array of keys, or
 // { key, label, numeric, render } objects, or null for all keys.
-export function RecordTable({ items, columns, onSelect, selectedId, actions }) {
+export function RecordTable({ items, columns, onSelect, selectedId, actions, className }) {
   if (!items.length) return null
   const cols = (columns || Object.keys(items[0]).filter(key => typeof items[0][key] !== 'object' || items[0][key] === null))
     .map(col => (typeof col === 'string' ? { key: col } : col))
   return (
     <div className="table-scroll">
-      <table>
+      <table className={className}>
         <thead>
           <tr>
             {cols.map(col => <th key={col.key} className={col.numeric ? 'num' : ''}>{col.label || labelOf(col.key)}</th>)}
@@ -202,20 +202,20 @@ export function KeyValues({ record, keys, labels }) {
 
 // Select populated from a list endpoint. Never falls back to a raw ID
 // input: when the list is empty or still loading the select explains why.
-export function IdSelect({ name, label, items, required, allowBlank = true, blankLabel = 'None', helper, defaultValue }) {
+export function IdSelect({ name, label, items, required, allowBlank = true, blankLabel = 'None', helper, defaultValue, loading }) {
   const empty = !items?.length
   return (
     <label className="field">
       <span className="field-label">{label}</span>
       <span className="select-wrap">
-        <select name={name} required={required} defaultValue={defaultValue ?? ''} disabled={empty && required}>
-          {allowBlank && <option value="">{blankLabel}</option>}
-          {empty && !allowBlank && <option value="">No options available yet</option>}
+        <select name={name} required={required} defaultValue={defaultValue ?? ''} disabled={empty && (required || loading)}>
+          {allowBlank && <option value="">{loading && empty ? 'Loading options...' : blankLabel}</option>}
+          {empty && !allowBlank && <option value="">{loading ? 'Loading options...' : 'No options available yet'}</option>}
           {(items || []).map(item => <option key={item.id} value={item.id}>{recordName(item)}</option>)}
         </select>
         <Icon name="chevronDown" size={15} className="select-chevron" />
       </span>
-      {empty && <span className="field-helper">No {label.toLowerCase()} records exist yet. Create one first, then come back.</span>}
+      {empty && !loading && <span className="field-helper">No {label.toLowerCase()} records exist yet. Create one first, then come back.</span>}
       {!empty && helper && <span className="field-helper">{helper}</span>}
     </label>
   )

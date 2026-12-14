@@ -44,7 +44,7 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
 
   const x = t => PAD.left + ((t - tMin) / (tMax - tMin || 1)) * (W - PAD.left - PAD.right)
   const y = v => (height - PAD.bottom) - ((v - vMin) / (vMax - vMin || 1)) * (height - PAD.top - PAD.bottom)
-  const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: 1 }) + (unit ? ' ' + unit : ''))
+  const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: Math.abs(vMax - vMin) < 5 ? 2 : 1 }) + (unit ? ' ' + unit : ''))
   const ticks = niceTicks(vMin, vMax)
   const timeTicks = [0, 0.25, 0.5, 0.75, 1].map(f => tMin + (tMax - tMin) * f)
 
@@ -245,7 +245,7 @@ export function BalanceGauge({ value, threshold, max, label }) {
       {thresholdRatio != null && (
         <g>
           <line x1={tx} y1={ty - 9} x2={tx} y2={ty + 9} stroke="var(--ink)" strokeWidth="2.4" />
-          <text x={tx} y={ty - 14} textAnchor="middle" className="gauge-label">Low credit mark</text>
+          <text x="100" y="10" textAnchor="middle" className="gauge-label">Low credit mark</text>
         </g>
       )}
     </svg>
@@ -277,6 +277,8 @@ export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '
   if (!clean.length) return <p className="empty chart-empty">No usage recorded in this period yet.</p>
   const max = Math.max(...clean.map(b => b.v), 0.0001)
   const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: 2 }))
+  // Tiny kWh values read better as watt-hours on the axis.
+  const fmtAxis = max < 0.05 && formatValue ? (v => Math.round(v * 1000) + ' Wh') : fmt
   const bw = 720 / clean.length
   return (
     <div className="chart-wrap">
@@ -284,7 +286,7 @@ export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color = '
         {[0.25, 0.5, 0.75, 1].map(f => (
           <g key={f}>
             <line x1="52" x2="704" y1={206 - 180 * f} y2={206 - 180 * f} className="chart-grid" />
-            <text x="44" y={210 - 180 * f} textAnchor="end" className="chart-axis">{fmt(max * f)}</text>
+            <text x="44" y={210 - 180 * f} textAnchor="end" className="chart-axis">{fmtAxis(max * f)}</text>
           </g>
         ))}
         {clean.map((b, i) => {

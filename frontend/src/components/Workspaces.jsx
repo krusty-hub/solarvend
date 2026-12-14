@@ -50,7 +50,7 @@ function TxRow({ item }) {
   )
 }
 
-function UsagePanel({ meter, statementItems }) {
+function UsagePanel({ meter, statementItems, statementLoading }) {
   const [view, setView] = useState('energy')
   const history = useFetch(meter ? '/v1/meters/' + encodeURIComponent(meter.id) + '/history' + qs({ page: 1, page_size: 100 }) : null)
   const points = useMemo(
@@ -112,10 +112,12 @@ function UsagePanel({ meter, statementItems }) {
       )}
     >
       <div className="panel-body" style={{ paddingBottom: 0 }}>
+        {(history.loading && !history.data) || (statementLoading && !statementItems.length) ? <Skeleton rows={2} /> : (
         <div className="stats" style={{ marginBottom: 4 }}>
           <StatCard label="Energy used" icon="bolt" value={kwh(totalWh) || '0 kWh'} detail="Across the readings shown below" />
           <StatCard label="Cost of energy used" icon="cash" tone="accent" value={ngn(usageCost)} detail={usageItems.length + ' usage debits on your statement'} />
         </div>
+        )}
       </div>
       {history.loading && !history.data ? <Skeleton rows={4} /> : view === 'energy' ? (
         bars.length ? <BarChart bars={bars} formatValue={v => v.toFixed(2) + ' kWh'} ariaLabel="Energy used per period" />
@@ -141,10 +143,11 @@ function UsagePanel({ meter, statementItems }) {
 export function CustomerWorkspace({ user }) {
   const workspace = useFetch('/v1/me/workspace')
   const [page, setPage] = useState(1)
-  const statement = useFetch('/v1/me/statement' + qs({ page, page_size: 20 }))
-  const statementAll = useFetch('/v1/me/statement' + qs({ page: 1, page_size: 100 }))
-  const tariffs = useFetch('/v1/tariffs' + qs({ page: 1, page_size: 5 }))
-  const sites = useFetch('/v1/sites' + qs({ page: 1, page_size: 20 }))
+  const stage2 = Boolean(workspace.data)
+  const statement = useFetch(stage2 ? '/v1/me/statement' + qs({ page, page_size: 20 }) : null)
+  const statementAll = useFetch(stage2 ? '/v1/me/statement' + qs({ page: 1, page_size: 100 }) : null)
+  const tariffs = useFetch(stage2 ? '/v1/tariffs' + qs({ page: 1, page_size: 5 }) : null)
+  const sites = useFetch(stage2 ? '/v1/sites' + qs({ page: 1, page_size: 20 }) : null)
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState('')
   const [amount, setAmount] = useState('1000')
@@ -318,7 +321,7 @@ export function CustomerWorkspace({ user }) {
               <EmptyState icon="meter" title="No meter yet" copy="No meter is assigned to your account yet. Contact your operator to get connected." />
             )}
           </Panel>
-          <UsagePanel meter={primary} statementItems={allStatement} />
+          <UsagePanel meter={primary} statementItems={allStatement} statementLoading={statementAll.loading} />
           <Panel title="Account details" sub="The details your operator holds for you">
             <div className="panel-body">
               <dl className="kv">
@@ -414,7 +417,7 @@ export function CustomerWorkspace({ user }) {
 
 export function AgentWorkspace() {
   const workspace = useFetch('/v1/agent/workspace')
-  const sites = useFetch('/v1/sites' + qs({ page: 1, page_size: 20 }))
+  const sites = useFetch(workspace.data ? '/v1/sites' + qs({ page: 1, page_size: 20 }) : null)
   const [step, setStep] = useState(1)
   const [query, setQuery] = useState('')
   const [searched, setSearched] = useState(false)
@@ -620,6 +623,9 @@ export function AgentWorkspace() {
                   </span>
                   <span className="field-helper">Both add the same credit. Meter credit is useful when the customer is at the meter.</span>
                 </div>
+                {amountNaira > floatNaira && (
+                  <p className="error" role="alert" style={{ marginTop: 12 }}>Your float is {ngn(data.float_balance)}, which is less than this sale. Ask your operator to top up your float, or go back and sell a smaller amount.</p>
+                )}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   <button type="button" className="btn" onClick={() => setStep(2)}>Back</button>
                   <button type="button" className="btn btn-primary" disabled={busy || amountNaira > floatNaira} onClick={credit}>

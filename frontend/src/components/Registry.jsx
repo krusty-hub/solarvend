@@ -8,9 +8,9 @@ import { Signal } from './Wordmark'
 const PAGE_SIZE = 15
 const CUSTOMER_CLASSES = ['household', 'residential', 'commercial', 'industrial', 'lifeline']
 
-function useLookup(path) {
-  const result = useFetch(path + qs({ page: 1, page_size: 100 }))
-  return { items: itemsOf(result.data), total: result.data?.total ?? itemsOf(result.data).length, loading: result.loading, error: result.error }
+function useLookup(path, enabled = true, refreshKey = 0) {
+  const result = useFetch(enabled ? path + qs({ page: 1, page_size: 100, _r: refreshKey || undefined }) : null)
+  return { items: itemsOf(result.data), total: result.data?.total ?? itemsOf(result.data).length, loading: result.loading || !enabled, error: result.error, data: result.data }
 }
 
 function CreateForm({ title, sub, children, onSubmit, submitLabel, icon }) {
@@ -134,21 +134,22 @@ const TAB_ICONS = { Operators: 'shield', Sites: 'home', Feeders: 'feeder', Custo
 export function RegistryPage({ user }) {
   const [tab, setTab] = useState(user.role === 'platform_admin' ? 'Operators' : 'Sites')
   const [refreshKey, setRefreshKey] = useState(0)
-  return <RegistryInner key={refreshKey} tab={tab} setTab={setTab} bump={() => setRefreshKey(count => count + 1)} />
+  return <RegistryInner refreshKey={refreshKey} tab={tab} setTab={setTab} bump={() => setRefreshKey(count => count + 1)} />
 }
 
-function RegistryInner({ tab, setTab, bump }) {
+function RegistryInner({ tab, setTab, bump, refreshKey }) {
   const [selectedCustomer, setSelectedCustomer] = useState(null)
   const [selectedMeter, setSelectedMeter] = useState(null)
   const [commissionPct, setCommissionPct] = useState('2')
 
-  const operators = useLookup('/v1/operators')
-  const sites = useLookup('/v1/sites')
-  const feeders = useLookup('/v1/feeders')
-  const customers = useLookup('/v1/customers')
-  const agents = useLookup('/v1/agents')
-  const metersA = useLookup('/v1/meters')
-  const metersB = useFetch('/v1/meters' + qs({ page: 2, page_size: 100 }))
+  // Lookups load in sequence, not as one parallel burst.
+  const operators = useLookup('/v1/operators', true, refreshKey)
+  const sites = useLookup('/v1/sites', Boolean(operators.data) || Boolean(operators.error), refreshKey)
+  const feeders = useLookup('/v1/feeders', Boolean(sites.data) || Boolean(sites.error), refreshKey)
+  const customers = useLookup('/v1/customers', Boolean(feeders.data) || Boolean(feeders.error), refreshKey)
+  const agents = useLookup('/v1/agents', Boolean(customers.data) || Boolean(customers.error), refreshKey)
+  const metersA = useLookup('/v1/meters', Boolean(agents.data) || Boolean(agents.error), refreshKey)
+  const metersB = useFetch(metersA.data ? '/v1/meters' + qs({ page: 2, page_size: 100, _r: refreshKey || undefined }) : null)
   const meters = useMemo(() => [...metersA.items, ...itemsOf(metersB.data)], [metersA.items, metersB.data])
   const metersTotal = metersA.total
 
@@ -182,7 +183,7 @@ function RegistryInner({ tab, setTab, bump }) {
       {tab === 'Operators' && (
         <div className="form-grid">
           <ListPanel title="Operators" sub="Platform level. Only platform admins can manage operators."
-            items={operators.items} total={operators.total} loading={operators.loading} error={operators.error}
+            items={operators.items} loading={operators.loading} total={operators.total} loading={operators.loading} error={operators.error}
             columns={[
               { key: 'name', label: 'Operator' },
               { key: 'status', label: 'Status', render: item => <Pill tone={statusPill(item.status)}>{item.status || 'Unknown'}</Pill> },
@@ -201,7 +202,7 @@ function RegistryInner({ tab, setTab, bump }) {
       {tab === 'Sites' && (
         <div className="form-grid">
           <ListPanel title="Sites" sub="Mini-grid sites"
-            items={sites.items} total={sites.total} loading={sites.loading} error={sites.error}
+            items={sites.items} loading={sites.loading} total={sites.total} loading={sites.loading} error={sites.error}
             columns={[
               { key: 'name', label: 'Site' },
               { key: 'operator_id', label: 'Operator', render: item => operatorName(item.operator_id) },
@@ -212,7 +213,7 @@ function RegistryInner({ tab, setTab, bump }) {
           <CreateForm title="Create site" sub="Add a site under an operator" submitLabel="Create site" icon="plus"
             onSubmit={form => post('/v1/sites', formBody(form)).then(bump)}>
             <Field label="Name"><input name="name" required placeholder="For example Demo Site" /></Field>
-            <IdSelect name="operator_id" label="Operator" items={operators.items} helper="The operator that runs this site." />
+            <IdSelect name="operator_id" label="Operator" items={operators.items} loading={operators.loading} helper="The operator that runs this site." />
             <Field label="Location"><input name="location" placeholder="Town, state" /></Field>
           </CreateForm>
         </div>
@@ -221,7 +222,7 @@ function RegistryInner({ tab, setTab, bump }) {
       {tab === 'Feeders' && (
         <div className="form-grid">
           <ListPanel title="Feeders" sub="Distribution feeders per site"
-            items={feeders.items} total={feeders.total} loading={feeders.loading} error={feeders.error}
+            items={feeders.items} loading={feeders.loading} total={feeders.total} loading={feeders.loading} error={feeders.error}
             columns={[
               { key: 'name', label: 'Feeder' },
               { key: 'site_id', label: 'Site', render: item => siteName(item.site_id) },
@@ -231,8 +232,8 @@ function RegistryInner({ tab, setTab, bump }) {
           <CreateForm title="Create feeder" sub="Add a feeder to a site" submitLabel="Create feeder" icon="plus"
             onSubmit={form => post('/v1/feeders', formBody(form)).then(bump)}>
             <Field label="Name"><input name="name" required placeholder="For example Market Road" /></Field>
-            <IdSelect name="site_id" label="Site" items={sites.items} required allowBlank={false} />
-            <IdSelect name="operator_id" label="Operator" items={operators.items} />
+            <IdSelect name="site_id" label="Site" items={sites.items} loading={sites.loading} required allowBlank={false} />
+            <IdSelect name="operator_id" label="Operator" items={operators.items} loading={operators.loading} />
           </CreateForm>
         </div>
       )}
@@ -241,7 +242,7 @@ function RegistryInner({ tab, setTab, bump }) {
         <div>
           <div className="form-grid">
             <ListPanel title="Customers" sub="Select a customer to edit"
-              items={customers.items} total={customers.total} loading={customers.loading} error={customers.error}
+              items={customers.items} loading={customers.loading} total={customers.total} loading={customers.loading} error={customers.error}
               onSelect={setSelectedCustomer} selectedId={selectedCustomer?.id}
               columns={[
                 { key: 'name', label: 'Customer' },
@@ -255,8 +256,8 @@ function RegistryInner({ tab, setTab, bump }) {
               <Field label="Name"><input name="name" required placeholder="Customer full name" /></Field>
               <Field label="Email"><input name="email" type="email" placeholder="customer@example.com" /></Field>
               <Field label="Phone"><input name="phone" type="tel" placeholder="0803 000 0000" /></Field>
-              <IdSelect name="site_id" label="Site" items={sites.items} />
-              <IdSelect name="operator_id" label="Operator" items={operators.items} />
+              <IdSelect name="site_id" label="Site" items={sites.items} loading={sites.loading} />
+              <IdSelect name="operator_id" label="Operator" items={operators.items} loading={operators.loading} />
               {classSelect()}
               <Field label="Address"><input name="address" placeholder="House and street" /></Field>
             </CreateForm>
@@ -299,9 +300,9 @@ function RegistryInner({ tab, setTab, bump }) {
                 <option value="feeder">Feeder meter</option>
                 <option value="site">Site meter</option>
               </SelectField>
-              <IdSelect name="site_id" label="Site" items={sites.items} />
-              <IdSelect name="feeder_id" label="Feeder" items={feeders.items} />
-              <IdSelect name="customer_id" label="Customer" items={customers.items} />
+              <IdSelect name="site_id" label="Site" items={sites.items} loading={sites.loading} />
+              <IdSelect name="feeder_id" label="Feeder" items={feeders.items} loading={feeders.loading} />
+              <IdSelect name="customer_id" label="Customer" items={customers.items} loading={customers.loading} />
             </CreateForm>
           </div>
           {selectedMeter && (
@@ -326,7 +327,7 @@ function RegistryInner({ tab, setTab, bump }) {
       {tab === 'Agents' && (
         <div className="form-grid">
           <ListPanel title="Agents" sub="Cash top-up agents and their float"
-            items={agents.items} total={agents.total} loading={agents.loading} error={agents.error}
+            items={agents.items} loading={agents.loading} total={agents.total} loading={agents.loading} error={agents.error}
             columns={[
               { key: 'name', label: 'Agent' },
               { key: 'phone', label: 'Phone', render: item => <span className="mono">{item.phone || 'Not set'}</span> },
@@ -348,8 +349,8 @@ function RegistryInner({ tab, setTab, bump }) {
               <Field label="Commission rate (%)" helper={'The agent earns ' + commissionPct + '% on every top-up they sell.'}>
                 <input name="commission_percent" type="number" min="0" max="100" step="0.1" value={commissionPct} onChange={e => setCommissionPct(e.target.value)} />
               </Field>
-              <IdSelect name="operator_id" label="Operator" items={operators.items} />
-              <IdSelect name="site_id" label="Site" items={sites.items} />
+              <IdSelect name="operator_id" label="Operator" items={operators.items} loading={operators.loading} />
+              <IdSelect name="site_id" label="Site" items={sites.items} loading={sites.loading} />
             </CreateForm>
             <CreateForm title="Add agent float" sub="Credit an agent float balance so they can sell top-ups" submitLabel="Add float" icon="cash"
               onSubmit={form => {
@@ -359,7 +360,7 @@ function RegistryInner({ tab, setTab, bump }) {
                   reference: body.reference || newReference('float'),
                 }).then(bump)
               }}>
-              <IdSelect name="agent_id" label="Agent" items={agents.items} required allowBlank={false} />
+              <IdSelect name="agent_id" label="Agent" items={agents.items} loading={agents.loading} required allowBlank={false} />
               <Field label="Amount (NGN)"><input name="amount_ngn" type="number" min="1" step="0.01" required placeholder="5000" /></Field>
               <Field label="Reference" helper="Leave blank to generate one."><input name="reference" placeholder="Generated automatically" /></Field>
             </CreateForm>

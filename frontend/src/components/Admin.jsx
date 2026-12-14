@@ -159,9 +159,13 @@ const ROLE_DESCRIPTIONS = {
 export function UsersPage() {
   const features = useFeatures()
   const users = useFetch('/v1/users' + qs({ page: 1, page_size: 100 }))
-  const operators = itemsOf(useFetch('/v1/operators' + qs({ page: 1, page_size: 100 })).data)
-  const customers = itemsOf(useFetch('/v1/customers' + qs({ page: 1, page_size: 100 })).data)
-  const agents = itemsOf(useFetch('/v1/agents' + qs({ page: 1, page_size: 100 })).data)
+  const stage2 = Boolean(users.data) || Boolean(users.error)
+  const operatorsFetch = useFetch(stage2 ? '/v1/operators' + qs({ page: 1, page_size: 100 }) : null)
+  const customersFetch = useFetch(stage2 ? '/v1/customers' + qs({ page: 1, page_size: 100 }) : null)
+  const agentsFetch = useFetch(stage2 ? '/v1/agents' + qs({ page: 1, page_size: 100 }) : null)
+  const operators = itemsOf(operatorsFetch.data)
+  const customers = itemsOf(customersFetch.data)
+  const agents = itemsOf(agentsFetch.data)
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState(false)
   const [invite, setInvite] = useState(null)
@@ -181,6 +185,7 @@ export function UsersPage() {
           <EmptyState icon="users" title="No users yet" copy="Invite the first team member with the form." />
         ) : (
           <RecordTable
+            className="users-table"
             items={userItems}
             columns={[
               { key: 'name', label: 'Name', render: item => <span className="cell-main">{item.name || 'Not set'}</span> },
@@ -222,9 +227,9 @@ export function UsersPage() {
           <SelectField label="Role" name="role" required value={role} onChange={e => setRole(e.target.value)} helper={ROLE_DESCRIPTIONS[role]}>
             {ALL_ROLES.map(value => <option key={value} value={value}>{roleLabel(value)}</option>)}
           </SelectField>
-          {role !== 'customer' && <IdSelect name="operator_id" label="Operator" items={operators} helper="The operator this person belongs to." />}
-          {role === 'customer' && <IdSelect name="customer_id" label="Customer record" items={customers} required allowBlank={false} helper="Links the login to this customer account." />}
-          {role === 'agent' && <IdSelect name="agent_id" label="Agent record" items={agents} required allowBlank={false} helper="Links the login to this agent float." />}
+          {role !== 'customer' && <IdSelect name="operator_id" label="Operator" items={operators} loading={operatorsFetch.loading || !stage2} helper="The operator this person belongs to." />}
+          {role === 'customer' && <IdSelect name="customer_id" label="Customer record" items={customers} loading={customersFetch.loading || !stage2} required allowBlank={false} helper="Links the login to this customer account." />}
+          {role === 'agent' && <IdSelect name="agent_id" label="Agent record" items={agents} loading={agentsFetch.loading || !stage2} required allowBlank={false} helper="Links the login to this agent float." />}
           <Notice status={status} />
           <button type="submit" className="btn btn-primary" disabled={busy}><Icon name="mail" size={15} /> {busy ? 'Creating...' : 'Create invite'}</button>
         </form>
@@ -260,11 +265,13 @@ export function ReportsPage() {
     from: range.from ? new Date(range.from).toISOString() : '',
     to: range.to ? new Date(range.to).toISOString() : '',
   }))
-  const metersA = useFetch('/v1/meters' + qs({ page: 1, page_size: 100 }))
-  const metersB = useFetch('/v1/meters' + qs({ page: 2, page_size: 100 }))
+  const stage2 = Boolean(summary.data)
+  const metersA = useFetch(stage2 ? '/v1/meters' + qs({ page: 1, page_size: 100 }) : null)
+  const metersB = useFetch(metersA.data ? '/v1/meters' + qs({ page: 2, page_size: 100 }) : null)
   const [adjPage, setAdjPage] = useState(1)
-  const adjustments = useFetch('/v1/adjustments' + qs({ page: adjPage, page_size: 20 }))
-  const customers = itemsOf(useFetch('/v1/customers' + qs({ page: 1, page_size: 100 })).data)
+  const adjustments = useFetch(stage2 ? '/v1/adjustments' + qs({ page: adjPage, page_size: 20 }) : null)
+  const customersFetch = useFetch(stage2 ? '/v1/customers' + qs({ page: 1, page_size: 100 }) : null)
+  const customers = itemsOf(customersFetch.data)
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState('')
   const [recon, setRecon] = useState(null)
@@ -421,7 +428,7 @@ export function ReportsPage() {
                 reference: body.reference || newReference('adjustment'),
               }).then(() => form.reset()), 'Adjustment requested.')
             }}>
-              <IdSelect name="customer_id" label="Customer" items={customers} required allowBlank={false} />
+              <IdSelect name="customer_id" label="Customer" items={customers} loading={customersFetch.loading} required allowBlank={false} />
               <Field label="Amount (NGN)" helper="Use a negative amount to debit the customer.">
                 <input name="amount_ngn" type="number" step="0.01" required placeholder="500.00" />
               </Field>

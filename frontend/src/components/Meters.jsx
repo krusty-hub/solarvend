@@ -20,7 +20,12 @@ function SupplyPill({ meter }) {
   )
 }
 
-function MeterDrawer({ meter, customers, lowBalanceNaira, onClose, onChanged }) {
+function MeterDrawer({ meter, onClose, onChanged }) {
+  const customersFetch = useFetch('/v1/customers' + qs({ page: 1, page_size: 100 }))
+  const tariffsFetch = useFetch('/v1/tariffs' + qs({ page: 1, page_size: 5 }))
+  const customers = itemsOf(customersFetch.data)
+  const tariffList = Array.isArray(tariffsFetch.data) ? tariffsFetch.data : itemsOf(tariffsFetch.data)
+  const lowBalanceNaira = tariffList[0]?.low_balance_kobo ? tariffList[0].low_balance_kobo / 100 : null
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState('')
   const [credential, setCredential] = useState(null)
@@ -183,8 +188,8 @@ function MeterDrawer({ meter, customers, lowBalanceNaira, onClose, onChanged }) 
           <>
             <div className="panel-body"><ReadingsChart points={points} /></div>
             <div className="table-scroll">
-              <table>
-                <thead><tr><th>Recorded</th><th className="num">Voltage</th><th className="num">Current</th><th className="num">Energy</th></tr></thead>
+              <table className="meters-table" aria-label="Meters">
+                <thead><tr><th>Recorded</th><th className="num">Voltage</th><th className="num">Current</th><th className="num col-energy">Energy</th></tr></thead>
                 <tbody>
                   {[...points].reverse().slice((historyPage - 1) * historySize, historyPage * historySize).map((point, i) => (
                     <tr key={point.recorded_at + i}>
@@ -213,7 +218,7 @@ function MeterDrawer({ meter, customers, lowBalanceNaira, onClose, onChanged }) 
             const body = formBody(event.currentTarget)
             run('assign', () => post(base + '/assign', body), 'Meter assigned.')
           }}>
-            <IdSelect name="customer_id" label="Customer" items={customers} required allowBlank={false} />
+            <IdSelect name="customer_id" label="Customer" items={customers} loading={customersFetch.loading} required allowBlank={false} />
             <label className="field">
               <span className="field-label">Reason</span>
               <input name="reason" required placeholder="Why is the meter moving?" />
@@ -297,18 +302,11 @@ export function MetersPage() {
   const pageSize = 20
 
   const pageA = useFetch('/v1/meters' + qs({ page: 1, page_size: 100 }))
-  const pageB = useFetch('/v1/meters' + qs({ page: 2, page_size: 100 }))
-  const sitesFetch = useFetch('/v1/sites' + qs({ page: 1, page_size: 100 }))
-  const customersFetch = useFetch('/v1/customers' + qs({ page: 1, page_size: 100 }))
-  const tariffsFetch = useFetch('/v1/tariffs' + qs({ page: 1, page_size: 5 }))
+  const pageB = useFetch(pageA.data ? '/v1/meters' + qs({ page: 2, page_size: 100 }) : null)
+  const sitesFetch = useFetch(pageA.data ? '/v1/sites' + qs({ page: 1, page_size: 100 }) : null)
   const updatedAt = useLiveReload(() => { pageA.reload(); pageB.reload() })
 
   const all = useMemo(() => [...itemsOf(pageA.data), ...itemsOf(pageB.data)], [pageA.data, pageB.data])
-  const lowBalanceNaira = useMemo(() => {
-    const tariff = (Array.isArray(tariffsFetch.data) ? tariffsFetch.data : itemsOf(tariffsFetch.data))[0]
-    return tariff?.low_balance_kobo ? tariff.low_balance_kobo / 100 : null
-  }, [tariffsFetch.data])
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = all.filter(m => {
@@ -335,7 +333,7 @@ export function MetersPage() {
 
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize)
   const current = selectedId ? all.find(m => String(m.id) === String(selectedId)) : null
-  const loading = (pageA.loading && !pageA.data) || (pageB.loading && !pageB.data)
+  const loading = pageA.loading && !pageA.data
   const loadError = pageA.error || pageB.error
   const sites = itemsOf(sitesFetch.data)
   const counts = {
@@ -370,7 +368,7 @@ export function MetersPage() {
           <div className="chips" role="group" aria-label="Filter by meter kind">
             {[['all', 'All'], ['customer', 'Customer'], ['feeder', 'Feeder']].map(([value, labelText]) => (
               <button key={value} type="button" className="chip" aria-pressed={kind === value} onClick={() => resetPage(setKind)(value)}>
-                {labelText} <span className="chip-count">{counts[value]}</span>
+                {labelText} {!loading && <span className="chip-count">{counts[value]}</span>}
               </button>
             ))}
           </div>
@@ -378,7 +376,7 @@ export function MetersPage() {
           <div className="chips" role="group" aria-label="Filter by connection status">
             {[['all', 'All'], ['online', 'Online'], ['offline', 'Offline']].map(([value, labelText]) => (
               <button key={value} type="button" className="chip" aria-pressed={statusFilter === value} onClick={() => resetPage(setStatusFilter)(value)}>
-                {labelText} <span className="chip-count">{counts[value]}</span>
+                {labelText} {!loading && <span className="chip-count">{counts[value]}</span>}
               </button>
             ))}
           </div>
@@ -412,7 +410,7 @@ export function MetersPage() {
                     <th>Supply</th>
                     <th className="num">{sortHead('voltage_mv', 'Voltage')}</th>
                     <th className="num">{sortHead('current_ma', 'Current')}</th>
-                    <th className="num">Energy</th>
+                    <th className="num col-energy">Energy</th>
                     <th className="num">{sortHead('last_seen', 'Last seen')}</th>
                   </tr>
                 </thead>
@@ -465,8 +463,6 @@ export function MetersPage() {
           <MeterDrawer
             key={current.id}
             meter={current}
-            customers={itemsOf(customersFetch.data)}
-            lowBalanceNaira={lowBalanceNaira}
             onClose={() => setSelectedId(null)}
             onChanged={() => { pageA.reload(); pageB.reload() }}
           />

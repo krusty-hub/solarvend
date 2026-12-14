@@ -19,7 +19,7 @@ const KIND_TITLES = {
 
 export const alertTitle = item => item.title || KIND_TITLES[item.kind] || labelOf(item.kind || item.type || 'Alert')
 export const severityOf = item => {
-  if (item.resolved_at || item.status === 'resolved') return 'resolved'
+  if (item.resolved_at || item.cleared_at || item.status === 'resolved') return 'resolved'
   const sev = String(item.severity || '').toLowerCase()
   if (sev === 'critical' || sev === 'high') return 'critical'
   if (sev === 'warning' || sev === 'medium') return 'warning'
@@ -28,8 +28,8 @@ export const severityOf = item => {
 const SEVERITY_ORDER = ['critical', 'warning', 'info', 'resolved']
 const SEVERITY_LABELS = { critical: 'Critical', warning: 'Warning', info: 'Information', resolved: 'Resolved' }
 
-function useUsers() {
-  const { data } = useFetch('/v1/users' + qs({ page: 1, page_size: 100 }))
+function useUsers(enabled) {
+  const { data } = useFetch(enabled ? '/v1/users' + qs({ page: 1, page_size: 100 }) : null)
   return itemsOf(data)
 }
 
@@ -37,7 +37,8 @@ export function AlertRows({ items, onChanged, grouped = false }) {
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState(null)
   const [openForm, setOpenForm] = useState(null)
-  const users = useUsers()
+  const needUsers = openForm?.kind === 'assign' || items.some(item => (item.assigned_to ?? item.assigned_user_id) != null)
+  const users = useUsers(needUsers)
   const userName = id => {
     const user = users.find(u => String(u.id) === String(id))
     return user ? (user.name || user.email) : 'user #' + id
@@ -185,23 +186,22 @@ function EnergyFlow({ health }) {
         <path d={charging ? 'M367 121 V196' : 'M367 196 V121'} className="flow-dash blue" />
         {node(30, 35, 160, 'Solar PV', watts(pv) || '0 W', 'Current generation', panelIcon)}
         {node(292, 35, 150, 'Inverter', health.inverter_status === 'online' ? 'Online' : labelOf(health.inverter_status || 'Unknown'), 'Site inverter', inverterIcon)}
-        {node(544, 35, 150, 'Load', watts(load) || '0 W', 'Customer demand', loadIcon)}
+        {node(544, 35, 150, 'Load', watts(load) || '0 W', 'Inverter output', loadIcon)}
         <g>
           <rect x="292" y="196" width="150" height="86" rx="12" className="flow-node" />
           <g transform="translate(306 209) scale(0.92)" stroke="var(--info)" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round">{batteryIcon}</g>
           <text x="336" y="223" className="flow-node-title">Battery</text>
-          <text x="306" y="252" className="flow-node-value">{soc}%</text>
-          <text x="306" y="270" className="flow-node-sub">{charging ? 'Charging from surplus PV' : 'Supplying the load'}</text>
-          <rect x="306" y="258" width="0" height="0" />
+          <text x="306" y="250" className="flow-node-value">{soc}%</text>
+          <text x="306" y="276" className="flow-node-sub">{charging ? 'Charging from surplus PV' : 'Supplying the load'}</text>
         </g>
-        <rect x="306" y="262" width="122" height="7" rx="3.5" fill="var(--muted-soft)" />
-        <rect x="306" y="262" width={Math.max(4, (122 * Math.min(100, soc)) / 100)} height="7" rx="3.5" fill="var(--info)" />
+        <rect x="306" y="256" width="122" height="7" rx="3.5" fill="var(--muted-soft)" />
+        <rect x="306" y="256" width={Math.max(4, (122 * Math.min(100, soc)) / 100)} height="7" rx="3.5" fill="var(--info)" />
       </svg>
     </div>
   )
 }
 
-function FeederHealth({ meters, feeders }) {
+function FeederHealth({ meters, feeders, loading }) {
   const rows = useMemo(() => {
     const byFeeder = new Map()
     meters.forEach(m => {
@@ -222,6 +222,7 @@ function FeederHealth({ meters, feeders }) {
     })
   }, [meters, feeders])
 
+  if (!rows.length && loading) return <div aria-hidden="true"><Skeleton lines={5} /></div>
   if (!rows.length) return <EmptyState icon="feeder" title="No feeders yet" copy="Feeders appear here once they are registered." />
   return (
     <div className="feeder-list">
@@ -278,12 +279,13 @@ function LoadChart({ meters }) {
     }
     return { label: meter.label || meter.id, color: colors[i], dash: i === 2 ? '6 4' : undefined, points }
   })
+  const historiesLoading = histories.some(h => h.loading && !h.data)
   const totalKw = series.reduce((sum, s) => sum + (s.points.at(-1)?.v || 0), 0)
   const sparkValues = series[0]?.points.map(p => p.v) || []
   return (
     <>
       <div className="chart-legend" style={{ padding: '12px 20px 0' }}>
-        <span className="legend-item">Total feeder load <strong className="mono">{totalKw.toFixed(1)} kW</strong></span>
+        <span className="legend-item">Total feeder throughput {historiesLoading && totalKw === 0 ? <span className="skeleton" style={{ width: 64, height: 16, display: 'inline-block', verticalAlign: 'middle' }} /> : <strong className="mono">{totalKw.toFixed(1)} kW</strong>}</span>
         <Sparkline values={sparkValues} color="#16A34A" label="Load trend" />
         <span style={{ marginLeft: 'auto' }} className="segmented" role="group" aria-label="Chart range">
           {[['all', 'All readings'], ['1h', 'Last hour'], ['6h', 'Last 6 hours']].map(([value, labelText]) => (
@@ -291,7 +293,7 @@ function LoadChart({ meters }) {
           ))}
         </span>
       </div>
-      <LineChart series={series} unit="kW" ariaLabel="Feeder load chart" />
+      {historiesLoading && !series.some(s => s.points.length >= 2) ? <Skeleton rows={4} /> : <LineChart series={series} unit="kW" ariaLabel="Feeder throughput chart" />}
       <p className="small" style={{ padding: '0 20px 14px' }}>
         Load history comes from feeder meter readings. PV history is not exposed by the API yet, live PV is in the energy flow panel.
       </p>
@@ -302,12 +304,23 @@ function LoadChart({ meters }) {
 export function Dashboard({ goTo }) {
   const features = useFeatures()
   const dash = useFetch('/v1/dashboard')
-  const alerts = useFetch('/v1/alerts' + qs({ page: 1, page_size: 100 }))
-  const metersA = useFetch('/v1/meters' + qs({ page: 1, page_size: 100 }))
-  const metersB = useFetch('/v1/meters' + qs({ page: 2, page_size: 100 }))
-  const feeders = useFetch('/v1/feeders' + qs({ page: 1, page_size: 100 }))
-  const summary = useFetch('/v1/reports/summary')
-  const updatedAt = useLiveReload(() => { dash.reload(); alerts.reload(); metersA.reload(); metersB.reload() })
+  // Secondary panels load after the headline data, in sequence, so the
+  // page never fires a burst of parallel requests at the API pool.
+  const stage2 = Boolean(dash.data)
+  const alerts = useFetch(stage2 ? '/v1/alerts' + qs({ page: 1, page_size: 100 }) : null)
+  const metersA = useFetch(stage2 ? '/v1/meters' + qs({ page: 1, page_size: 100 }) : null)
+  const stage3 = Boolean(metersA.data)
+  const metersB = useFetch(stage3 ? '/v1/meters' + qs({ page: 2, page_size: 100 }) : null)
+  const stage4 = Boolean(metersB.data) || Boolean(metersB.error)
+  const feeders = useFetch(stage4 ? '/v1/feeders' + qs({ page: 1, page_size: 100 }) : null)
+  const summary = useFetch(stage4 ? '/v1/reports/summary' : null)
+  const pollTick = React.useRef(0)
+  const updatedAt = useLiveReload(() => {
+    pollTick.current += 1
+    dash.reload()
+    alerts.reload()
+    if (pollTick.current % 2 === 0) { metersA.reload(); metersB.reload() }
+  })
 
   if (!dash.data && dash.loading) {
     return (
@@ -377,6 +390,11 @@ export function Dashboard({ goTo }) {
           value={<CountUp value={data.alerts_open ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} />}
           detail={data.alerts_open ? 'Needs operator attention' : 'Queue is clear'}
         >
+          {!alerts.data ? (
+            <div className="severity-bars" aria-label="Counting open alerts by severity">
+              {[1, 2, 3].map(i => <div key={i} className="skeleton-row" style={{ height: 8 }} />)}
+            </div>
+          ) : (
           <div className="severity-bars" aria-label="Open alerts by severity">
             {[['critical', 'Critical'], ['warning', 'Warning'], ['info', 'Info']].map(([key, labelText]) => (
               <div className="sev-row" key={key}>
@@ -386,6 +404,7 @@ export function Dashboard({ goTo }) {
               </div>
             ))}
           </div>
+          )}
         </StatCard>
       </div>
 
@@ -395,6 +414,25 @@ export function Dashboard({ goTo }) {
             {health ? (
               <>
                 <EnergyFlow health={health} />
+                <div className="panel-body" style={{ paddingTop: 4 }}>
+                  <div className="telemetry-grid">
+                    <div className="telemetry-tile">
+                      <span className="t-label"><Icon name="solarPanel" size={13} /> PV output</span>
+                      <div className="t-value">{watts(health.pv_w) || '0 W'}</div>
+                      <div className="t-sub">Solar generation now</div>
+                    </div>
+                    <div className="telemetry-tile">
+                      <span className="t-label"><Icon name="battery" size={13} /> Battery</span>
+                      <div className="t-value">{health.battery_soc ?? 0}%</div>
+                      <div className="battery-bar"><span style={{ width: Math.min(100, health.battery_soc ?? 0) + '%' }} /></div>
+                    </div>
+                    <div className="telemetry-tile">
+                      <span className="t-label"><Icon name="bolt" size={13} /> Surplus</span>
+                      <div className="t-value">{watts(Math.abs((health.pv_w ?? 0) - (health.load_w ?? 0))) || '0 W'}</div>
+                      <div className="t-sub">{(health.pv_w ?? 0) >= (health.load_w ?? 0) ? 'PV covers load, charging battery' : 'Battery covers the shortfall'}</div>
+                    </div>
+                  </div>
+                </div>
                 <div className="flow-stamp">
                   <Icon name="clock" size={14} />
                   Site reading {health.recorded_at ? time.format(new Date(health.recorded_at)) + ' WAT' : 'time unknown'}
@@ -409,13 +447,13 @@ export function Dashboard({ goTo }) {
           </Panel>
         </div>
         <div className="span-5">
-          <Panel title="Feeder load" sub="Power through the feeder meters">
+          <Panel title="Feeder throughput" sub="Power measured at the feeder meters">
             <LoadChart meters={meters} />
           </Panel>
         </div>
         <div className="span-5">
           <Panel title="Feeder health" sub="Meters online and feeder loss per feeder">
-            <FeederHealth meters={meters} feeders={itemsOf(feeders.data)} />
+            <FeederHealth meters={meters} feeders={itemsOf(feeders.data)} loading={feeders.loading || metersA.loading || !stage4} />
           </Panel>
         </div>
         <div className="span-7">
