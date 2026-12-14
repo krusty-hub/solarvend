@@ -67,11 +67,26 @@ export function useFetch(path) {
   useEffect(() => {
     if (!path) { setState({ data: null, error: '', status: 0, loading: false }); return }
     let alive = true
+    let timer = null
     setState(previous => ({ ...previous, loading: true, error: '', status: 0 }))
-    api(path)
-      .then(data => { if (alive) setState({ data, error: '', status: 200, loading: false }) })
-      .catch(err => { if (alive) setState({ data: null, error: err.message, status: err.status || 0, loading: false }) })
-    return () => { alive = false }
+    // GETs retry twice on server or network errors: the demo API pool
+    // occasionally times out under simulator load, and a short retry
+    // lands cleanly instead of flashing an error state.
+    const attempt = count => {
+      api(path)
+        .then(data => { if (alive) setState({ data, error: '', status: 200, loading: false }) })
+        .catch(err => {
+          if (!alive) return
+          const retryable = !err.status || err.status >= 500
+          if (retryable && count < 2) {
+            timer = setTimeout(() => attempt(count + 1), 1200 * (count + 1))
+          } else {
+            setState({ data: null, error: err.message, status: err.status || 0, loading: false })
+          }
+        })
+    }
+    attempt(0)
+    return () => { alive = false; if (timer) clearTimeout(timer) }
   }, [path, nonce])
   return { ...state, reload }
 }
