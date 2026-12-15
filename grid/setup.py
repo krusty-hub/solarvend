@@ -9,7 +9,11 @@ Production onboarding never uses the demo seed. Bootstrap a platform
 admin with grid.bootstrap, then onboard operators in the UI or API.
 """
 import argparse
+import base64
+import hashlib
+import hmac
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -20,6 +24,28 @@ from psycopg.rows import dict_row
 from .config import DATABASE_URL, ENV, LOCAL, MQTT_PORT, ROOT, config
 from .ledger import get_account, post_entry
 from .security import encrypt_secret, hash_password
+
+DEMO_SEED = os.environ.get("SOLARVEND_DEMO_SEED", "")
+
+
+def demo_key(label, nbytes=32):
+    """Demo key material. Random by default; deterministic when
+    SOLARVEND_DEMO_SEED is set, so hosted demos on ephemeral disks
+    regenerate the same keys the database already holds."""
+    if not DEMO_SEED:
+        return secrets.token_hex(nbytes)
+    digest = hmac.new(DEMO_SEED.encode(), label.encode(), hashlib.sha256)
+    return digest.hexdigest()[: nbytes * 2]
+
+
+def demo_password(email):
+    if not DEMO_SEED:
+        return secrets.token_urlsafe(12)
+    digest = hmac.new(
+        DEMO_SEED.encode(), f"password:{email}".encode(), hashlib.sha256
+    ).digest()
+    return base64.urlsafe_b64encode(digest).decode()[:24]
+
 
 SITES = (
     "Market Road", "Palm Court", "Water Works", "Station Row",
@@ -54,7 +80,7 @@ def seed_demo():
     demo_passwords = {}
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as db:
         data = config() if config_path.exists() and config().get("meters") else {
-            "broker_key": secrets.token_hex(24), "meters": {}, "site_keys": {},
+            "broker_key": demo_key("broker", 24), "meters": {}, "site_keys": {},
         }
         operator = db.execute(
             """INSERT INTO operators(name,slug,is_demo) VALUES ('Demo Operator','demo',true)
@@ -66,7 +92,7 @@ def seed_demo():
                RETURNING *""", (operator["id"],),
         ).fetchone()
         data["operator_id"], data["site_id"] = operator["id"], site["id"]
-        data.setdefault("site_keys", {})[str(site["id"])] = secrets.token_hex(32)
+        data.setdefault("site_keys", {})[str(site["id"])] = demo_key(f"site:{site['id']}")
         # Tariff plan for demo household customers.
         db.execute(
             """INSERT INTO tariff_plans(operator_id,customer_class,version,standard_rate,
@@ -100,7 +126,7 @@ def seed_demo():
                 meters.append((f"M{i:03}", f"{site_name} {i % 10 or 10:02}",
                                "customer", customer["id"] if customer else None))
             for meter_id, label, kind, customer_id in meters:
-                data["meters"].setdefault(meter_id, secrets.token_hex(32))
+                data["meters"].setdefault(meter_id, demo_key(f"meter:{meter_id}"))
                 balance = 25_000_000 if kind == "customer" else 0
                 inserted = db.execute(
                     """INSERT INTO meters(id,label,feeder,kind,balance,desired_on,
@@ -150,7 +176,7 @@ def seed_demo():
         ):
             if db.execute("SELECT 1 FROM users WHERE email=%s", (email,)).fetchone():
                 continue
-            password = secrets.token_urlsafe(12)
+            password = demo_password(email)
             demo_passwords[email] = password
             db.execute(
                 """INSERT INTO users(email,name,password_hash,role,operator_id,site_id,
