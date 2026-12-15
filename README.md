@@ -5,6 +5,32 @@ telemetry over MQTT, an exact-money wallet ledger, Paystack top-ups,
 remote disconnect and reconnect, and feeder loss alerts.
 FastAPI, PostgreSQL, Mosquitto, React.
 
+## Live demo
+
+SolarVend runs live at https://solarvend.vercel.app. The frontend is on
+Vercel. The API, ingest and detection workers, MQTT broker, and demo
+simulator run on Render with PostgreSQL. Both deploy from `main` on every
+merge.
+
+Demo accounts:
+
+| Role | Email |
+|---|---|
+| Operator admin | admin@demo.solarvend.local |
+| Customer | customer@demo.solarvend.local |
+| Agent | agent@demo.solarvend.local |
+
+Demo passwords are shared with reviewers directly. The demo tenant is
+isolated: its free credit exists only inside the flagged demo tenant and
+cannot touch production tenants. Telemetry comes from the simulator
+fleet, 20 meters driven live with a WAT solar curve and battery
+charge and discharge. The hosted broker is container local and demo
+grade; real hardware connects through the device contract in Phase 3.
+
+The backend runs on a free tier and sleeps when idle, so the first
+request after a quiet spell can take about a minute. Requests after
+that run at normal speed. Backend health: https://solarvend-api.onrender.com/health
+
 ## Honest status
 
 Phase 1 MVP is built for one pilot operator. What is real, and what is
@@ -64,8 +90,10 @@ External gates, not code gaps:
 - Paystack live mode needs a registered business and compliance
   documents, Dedicated Virtual Accounts must be enabled on the account.
 - Termii SMS needs an approved sender ID. SMTP needs a mail account.
-- No VPS or domain yet, so no production deployment has run. Compose
-  is validated in CI, first real boot happens on the pilot server.
+- The live deployment above is the demo tenant on free tiers, not a
+  production pilot. A pilot still needs its own VPS or paid hosting, a
+  domain, and a managed MQTT broker for real devices. Compose is
+  validated in CI for that server.
 - Hardware. Devices are still the simulator fleet (demo tenant only)
   and a Wokwi sketch. Real meters and inverters integrate in Phase 3
   behind the device contract.
