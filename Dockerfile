@@ -15,6 +15,7 @@ COPY grid ./grid
 COPY migrations ./migrations
 COPY alembic.ini .
 COPY docker/entrypoint.sh /entrypoint.sh
+COPY scripts/render-start.sh ./scripts/render-start.sh
 RUN chmod +x /entrypoint.sh \
     && useradd --create-home solarvend \
     && mkdir -p /app/.local \
