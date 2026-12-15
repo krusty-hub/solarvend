@@ -9,6 +9,6 @@ python -m grid.setup --demo
 
 mosquitto -c .local/mosquitto.conf -d
 
-python -m grid.simulator --count 20 --interval 3 &
+python -m grid.simulator --count 20 --interval 5 &
 
 exec python -m uvicorn grid.api:app --host 0.0.0.0 --port "${PORT:-8000}"

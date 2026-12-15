@@ -184,7 +184,7 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
       {tab === 'Operators' && (
         <div className="form-grid">
           <ListPanel title="Operators" sub="Platform level. Only platform admins can manage operators."
-            items={operators.items} loading={operators.loading} total={operators.total} loading={operators.loading} error={operators.error}
+            items={operators.items} loading={operators.loading} total={operators.total} error={operators.error}
             columns={[
               { key: 'name', label: 'Operator' },
               { key: 'status', label: 'Status', render: item => <Pill tone={statusPill(item.status)}>{item.status || 'Unknown'}</Pill> },
@@ -203,7 +203,7 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
       {tab === 'Sites' && (
         <div className="form-grid">
           <ListPanel title="Sites" sub="Mini-grid sites"
-            items={sites.items} loading={sites.loading} total={sites.total} loading={sites.loading} error={sites.error}
+            items={sites.items} loading={sites.loading} total={sites.total} error={sites.error}
             columns={[
               { key: 'name', label: 'Site' },
               { key: 'operator_id', label: 'Operator', render: item => operatorName(item.operator_id) },
@@ -223,7 +223,7 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
       {tab === 'Feeders' && (
         <div className="form-grid">
           <ListPanel title="Feeders" sub="Distribution feeders per site"
-            items={feeders.items} loading={feeders.loading} total={feeders.total} loading={feeders.loading} error={feeders.error}
+            items={feeders.items} loading={feeders.loading} total={feeders.total} error={feeders.error}
             columns={[
               { key: 'name', label: 'Feeder' },
               { key: 'site_id', label: 'Site', render: item => siteName(item.site_id) },
@@ -243,7 +243,7 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
         <div>
           <div className="form-grid">
             <ListPanel title="Customers" sub="Select a customer to edit"
-              items={customers.items} loading={customers.loading} total={customers.total} loading={customers.loading} error={customers.error}
+              items={customers.items} loading={customers.loading} total={customers.total} error={customers.error}
               onSelect={setSelectedCustomer} selectedId={selectedCustomer?.id}
               columns={[
                 { key: 'name', label: 'Customer' },
@@ -336,7 +336,7 @@ function RegistryInner({ tab, setTab, bump, refreshKey }) {
       {tab === 'Agents' && (
         <div className="form-grid">
           <ListPanel title="Agents" sub="Cash top-up agents and their float"
-            items={agents.items} loading={agents.loading} total={agents.total} loading={agents.loading} error={agents.error}
+            items={agents.items} loading={agents.loading} total={agents.total} error={agents.error}
             columns={[
               { key: 'name', label: 'Agent' },
               { key: 'phone', label: 'Phone', render: item => <span className="mono">{item.phone || 'Not set'}</span> },
