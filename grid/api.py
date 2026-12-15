@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -24,7 +25,9 @@ log = logging.getLogger(__name__)
 async def lifespan(app):
     app.state.config = config()
     pool = app.state.pool = ConnectionPool(
-        DATABASE_URL, kwargs={"row_factory": dict_row})
+        DATABASE_URL, kwargs={"row_factory": dict_row},
+        min_size=2, max_size=int(os.environ.get("SOLARVEND_POOL_MAX", "12")),
+        timeout=10)
     pool.open(wait=True)
     client, publisher = start_mqtt(pool, app.state.config, subscribe=RUN_INGEST)
     app.state.mqtt_client = client

@@ -1,0 +1,43 @@
+# Render blueprint for the hosted SolarVend demo.
+# One Docker web service runs the API (with ingest and detection
+# workers in-process), a localhost Mosquitto broker, and the demo
+# simulator. The frontend lives on Vercel and proxies /api here.
+services:
+  - type: web
+    name: solarvend-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: sh scripts/render-start.sh
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: solarvend-db
+          property: connectionString
+      - key: SOLARVEND_ENV
+        value: demo
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: MQTT_HOST
+        value: 127.0.0.1
+      - key: MQTT_PORT
+        value: "1883"
+      - key: MQTT_USERNAME
+        value: backend
+      - key: SOLARVEND_RUN_INGEST
+        value: "true"
+      - key: SOLARVEND_RUN_DETECTION
+        value: "true"
+      - key: DEVICE_KEY_ENCRYPTION_KEY
+        generateValue: true
+      - key: SOLARVEND_DEMO_SEED
+        generateValue: true
+      - key: APP_BASE_URL
+        sync: false
+
+databases:
+  - name: solarvend-db
+    plan: free
+    databaseName: solarvend
+    user: solarvend
