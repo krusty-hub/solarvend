@@ -17,8 +17,10 @@ import os
 import secrets
 import shutil
 import subprocess
+import time
 
 import psycopg
+from psycopg.errors import DeadlockDetected, SerializationFailure
 from psycopg.rows import dict_row
 
 from .config import DATABASE_URL, ENV, LOCAL, MQTT_PORT, ROOT, config
@@ -69,16 +71,13 @@ def migrate():
         command.upgrade(cfg, "head")
 
 
-def seed_demo():
-    if ENV == "production":
-        raise SystemExit("Refusing to seed demo data in production")
-    if not shutil.which("mosquitto_passwd"):
-        raise SystemExit("Install mosquitto_passwd before running demo setup.")
-    LOCAL.mkdir(mode=0o700, exist_ok=True)
-    config_path = LOCAL / "config.json"
-    migrate()
+SEED_LOCK_KEY = 727_001
+
+
+def _seed_tenant(db, config_path):
+    """Seed the demo tenant inside the caller's transaction."""
     demo_passwords = {}
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as db:
+    if True:
         data = config() if config_path.exists() and config().get("meters") else {
             "broker_key": demo_key("broker", 24), "meters": {}, "site_keys": {},
         }
@@ -184,6 +183,35 @@ def seed_demo():
                 (email, name, hash_password(password), role, operator["id"],
                  site["id"], customer_id, agent_id),
             )
+    return data, demo_passwords
+
+
+def seed_demo():
+    if ENV == "production":
+        raise SystemExit("Refusing to seed demo data in production")
+    if not shutil.which("mosquitto_passwd"):
+        raise SystemExit("Install mosquitto_passwd before running demo setup.")
+    LOCAL.mkdir(mode=0o700, exist_ok=True)
+    config_path = LOCAL / "config.json"
+    # Serialize setup across overlapping deploys with a session
+    # advisory lock, and retry the seed transaction if it deadlocks
+    # against live telemetry ingest from the previous instance.
+    with psycopg.connect(DATABASE_URL) as lock_db:
+        lock_db.execute("SELECT pg_advisory_lock(%s)", (SEED_LOCK_KEY,))
+        try:
+            migrate()
+            for attempt in range(1, 5):
+                try:
+                    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as db:
+                        data, demo_passwords = _seed_tenant(db, config_path)
+                    break
+                except (DeadlockDetected, SerializationFailure):
+                    if attempt == 4:
+                        raise
+                    print(f"Seed hit a database conflict, retrying ({attempt}/3).")
+                    time.sleep(attempt)
+        finally:
+            lock_db.execute("SELECT pg_advisory_unlock(%s)", (SEED_LOCK_KEY,))
     config_path.write_text(json.dumps(data, indent=2))
     config_path.chmod(0o600)
     passwd = LOCAL / "passwords"
