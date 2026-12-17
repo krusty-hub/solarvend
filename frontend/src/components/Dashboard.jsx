@@ -1,11 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
-import { ageOf, labelOf, ngnKobo, time, watts } from '../utils'
-import { ComingSoon, CountUp, EmptyState, LiveBadge, Notice, Pagination, Panel, Pill, RangeBar, Skeleton, StatCard, useLiveReload, useNotice } from './common'
+import { ageOf, labelOf, ngn, ngnKobo, time, watts } from '../utils'
+import { ComingSoon, CountUp, EmptyState, LiveBadge, Notice, Pagination, Panel, Pill, Skeleton, useLiveReload, useNotice } from './common'
 import { Icon } from './Icon'
-import { LineChart, Sparkline } from './Chart'
-import { EnergyScene } from './EnergyScene'
+import { GenerationChart, expectedGenAt, watHourNow } from './Chart'
+
+// v3 operator overview. One dashboard response plus the alerts, meters,
+// feeders, and summary lists drive every number, and the alerts card
+// counts derive from the alerts list itself so card and list cannot
+// disagree. The generation curve is a clear-sky expected model scaled
+// to the measured PV reading; load is measured feeder history. The API
+// exposes no PV history yet, and the chart says so.
 
 const KIND_TITLES = {
   low_balance: 'Low balance',
@@ -38,8 +44,6 @@ export function AlertRows({ items, onChanged, grouped = false }) {
   const [status, notice] = useNotice()
   const [busy, setBusy] = useState(null)
   const [openForm, setOpenForm] = useState(null)
-  // Alerts that arrive after the first render slide in with a fresh
-  // marker, so a live queue feels alive without shouting.
   const seenIds = useRef(null)
   if (seenIds.current === null) seenIds.current = new Set(items.map(i => i.id))
   const isFresh = item => {
@@ -168,103 +172,214 @@ export function AlertRows({ items, onChanged, grouped = false }) {
   )
 }
 
-function FeederHealth({ meters, feeders, loading }) {
-  const rows = useMemo(() => {
-    const byFeeder = new Map()
-    meters.forEach(m => {
-      if (m.kind === 'feeder') return
-      const key = m.feeder_id
-      if (!byFeeder.has(key)) byFeeder.set(key, { total: 0, online: 0, wh: 0, readings: 0 })
-      const entry = byFeeder.get(key)
-      entry.total += 1
-      if (m.online) entry.online += 1
-      if (m.wh != null) { entry.wh += m.wh; entry.readings += 1 }
-    })
-    return feeders.map(feeder => {
-      const feederMeter = meters.find(m => m.id === feeder.feeder_meter_id)
-      const agg = byFeeder.get(feeder.id) || { total: 0, online: 0, wh: 0, readings: 0 }
-      const feederWh = feederMeter?.wh
-      const loss = feederWh != null && feederWh > 0 && agg.readings > 0 ? ((feederWh - agg.wh) / feederWh) * 100 : null
-      return { feeder, feederMeter, agg, loss }
-    })
-  }, [meters, feeders])
+function feederRows(meters, feeders) {
+  const byFeeder = new Map()
+  meters.forEach(m => {
+    if (m.kind === 'feeder') return
+    const key = m.feeder_id
+    if (!byFeeder.has(key)) byFeeder.set(key, { total: 0, online: 0, wh: 0, readings: 0 })
+    const entry = byFeeder.get(key)
+    entry.total += 1
+    if (m.online) entry.online += 1
+    if (m.wh != null) { entry.wh += m.wh; entry.readings += 1 }
+  })
+  return feeders.map(feeder => {
+    const feederMeter = meters.find(m => m.id === feeder.feeder_meter_id)
+    const agg = byFeeder.get(feeder.id) || { total: 0, online: 0, wh: 0, readings: 0 }
+    const feederWh = feederMeter?.wh
+    const loss = feederWh != null && feederWh > 0 && agg.readings > 0 ? ((feederWh - agg.wh) / feederWh) * 100 : null
+    return { feeder, feederMeter, agg, loss }
+  })
+}
 
+function FeedersPanel({ meters, feeders, loading, soc }) {
+  const rows = useMemo(() => feederRows(meters, feeders), [meters, feeders])
   if (!rows.length && loading) return <div aria-hidden="true"><Skeleton lines={5} /></div>
   if (!rows.length) return <EmptyState icon="feeder" title="No feeders yet" copy="Feeders appear here once they are registered." />
   return (
-    <div className="feeder-list">
-      {rows.map(({ feeder, feederMeter, agg, loss }) => {
-        const tone = loss == null ? 'muted' : loss < 8 ? 'ok' : loss <= 15 ? 'warn' : 'bad'
-        const statusText = feederMeter?.wh == null ? 'No readings yet' : feederMeter?.online ? 'Reporting' : 'Feeder meter quiet'
-        return (
-          <div className="feeder-row" key={feeder.id}>
-            <div>
-              <span className="feeder-name">{feeder.name}</span>
-              <span className="feeder-sub">{agg.online} of {agg.total} meters online</span>
+    <>
+      <div className="feeder-list">
+        {rows.map(({ feeder, feederMeter, agg, loss }) => {
+          const onlineShare = agg.total ? agg.online / agg.total : 0
+          const statusText = feederMeter?.wh == null ? 'No readings yet' : feederMeter?.online ? 'Reporting' : 'Feeder meter quiet'
+          return (
+            <div className="feeder" key={feeder.id}>
+              <div className="fh"><span className="fn">{feeder.name}</span><span className="fm num">{agg.online} / {agg.total} online</span></div>
+              <div className="meter-row"><span>Meters reporting</span><span className="mv num">{Math.round(onlineShare * 100)}%</span></div>
+              <div className="bar"><i style={{ transform: 'scaleX(' + onlineShare + ')' }} /></div>
+              <div className="meter-row">
+                <span>Feeder loss</span>
+                <span className="mv num">{loss == null ? 'Not measurable yet' : loss.toFixed(1) + '%'}</span>
+              </div>
+              {loss != null && <div className="bar green"><i style={{ transform: 'scaleX(' + Math.min(1, loss / 25) + ')' }} /></div>}
+              <div className="meter-row"><span>Feeder meter</span><span className="mv">{statusText}</span></div>
             </div>
-            <div>
-              <span className="feeder-sub">Feeder meter</span>
-              <span className="mono small">{feeder.feeder_meter_id || 'Not set'}</span>
-            </div>
-            <div className="loss-bar">
-              {loss == null ? (
-                <span className="loss-label">Loss not measurable yet</span>
-              ) : (
-                <RangeBar
-                  percent={(loss / 25) * 100}
-                  label={loss.toFixed(1) + '% loss'}
-                  pill={<Pill tone={tone}>{tone === 'ok' ? 'Healthy' : tone === 'warn' ? 'Watch' : 'Loss high'}</Pill>}
-                />
-              )}
-            </div>
-            <Pill tone={feederMeter?.wh == null ? 'muted' : feederMeter?.online ? 'ok' : 'warn'}>{statusText}</Pill>
-          </div>
-        )
-      })}
-    </div>
+          )
+        })}
+      </div>
+      {soc != null && (
+        <>
+          <div className="meter-row" style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 18 }}><span>Grid battery</span><span className="mv num">{soc}%</span></div>
+          <div className="bar green"><i style={{ transform: 'scaleX(' + soc / 100 + ')' }} /></div>
+        </>
+      )}
+    </>
   )
 }
 
-function LoadChart({ meters }) {
-  const [range, setRange] = useState('all')
+function GenerationPanel({ meters, health }) {
   const feederMeters = meters.filter(m => m.kind === 'feeder' && m.wh != null).slice(0, 3)
   const histories = [
-    useFetch(feederMeters[0] ? '/v1/meters/' + feederMeters[0].id + '/history' + qs({ page: 1, page_size: 100 }) : null),
-    useFetch(feederMeters[1] ? '/v1/meters/' + feederMeters[1].id + '/history' + qs({ page: 1, page_size: 100 }) : null),
-    useFetch(feederMeters[2] ? '/v1/meters/' + feederMeters[2].id + '/history' + qs({ page: 1, page_size: 100 }) : null),
+    useFetch(feederMeters[0] ? '/v1/meters/' + feederMeters[0].id + '/history' + qs({ page: 1, page_size: 200 }) : null),
+    useFetch(feederMeters[1] ? '/v1/meters/' + feederMeters[1].id + '/history' + qs({ page: 1, page_size: 200 }) : null),
+    useFetch(feederMeters[2] ? '/v1/meters/' + feederMeters[2].id + '/history' + qs({ page: 1, page_size: 200 }) : null),
   ]
-  const colors = ['var(--mint)', 'var(--amber)', 'var(--sky)']
-  const series = feederMeters.map((meter, i) => {
-    let points = itemsOf(histories[i].data)
-      .filter(p => p.power_w != null)
-      .map(p => ({ t: Date.parse(p.recorded_at), v: Number(p.power_w) / 1000 }))
-      .sort((a, b) => a.t - b.t)
-    if (range !== 'all' && points.length) {
-      const spanMs = range === '1h' ? 3600e3 : 6 * 3600e3
-      const cutoff = points.at(-1).t - spanMs
-      const filtered = points.filter(p => p.t >= cutoff)
-      if (filtered.length >= 2) points = filtered
-    }
-    return { label: meter.label || meter.id, color: colors[i], dash: i === 2 ? '6 4' : undefined, points }
-  })
-  const historiesLoading = histories.some(h => h.loading && !h.data)
-  const totalKw = series.reduce((sum, s) => sum + (s.points.at(-1)?.v || 0), 0)
-  const sparkValues = series[0]?.points.map(p => p.v) || []
+  const nowHour = watHourNow()
+  const chartNow = Math.max(6.2, Math.min(18.8, nowHour))
+  const pvNow = health?.pv_w ?? 0
+  const loadNow = health?.load_w ?? 0
+
+  const loadPoints = useMemo(() => {
+    // Readings land every few seconds, so average each feeder meter
+    // within a quarter-hour bucket first, then sum the meters.
+    const byHour = new Map()
+    histories.forEach(h => {
+      const perBucket = new Map()
+      itemsOf(h.data).forEach(p => {
+        if (p.power_w == null) return
+        const t = Date.parse(p.recorded_at)
+        if (!Number.isFinite(t)) return
+        const hour = watHourNow(new Date(t))
+        const bucket = Math.round(hour * 4) / 4
+        const agg = perBucket.get(bucket) || { sum: 0, n: 0 }
+        agg.sum += Number(p.power_w)
+        agg.n += 1
+        perBucket.set(bucket, agg)
+      })
+      perBucket.forEach((agg, bucket) => {
+        byHour.set(bucket, (byHour.get(bucket) || 0) + agg.sum / agg.n)
+      })
+    })
+    return [...byHour.entries()].map(([h, v]) => ({ h, v })).sort((a, b) => a.h - b.h)
+  }, [histories[0].data, histories[1].data, histories[2].data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const genExpected = useMemo(() => {
+    const pts = []
+    for (let h = 6; h <= 19.001; h += 0.15) pts.push({ h, v: expectedGenAt(h, pvNow, chartNow) })
+    return pts
+  }, [pvNow, chartNow])
+
+  const loading = histories.some(h => h.loading && !h.data)
+  const surplus = pvNow >= loadNow
+
   return (
     <>
-      <div className="chart-legend" style={{ padding: '12px 20px 0' }}>
-        <span className="legend-item">Total feeder throughput {historiesLoading && totalKw === 0 ? <span className="skeleton" style={{ width: 64, height: 16, display: 'inline-block', verticalAlign: 'middle' }} /> : <strong className="mono">{totalKw.toFixed(1)} kW</strong>}</span>
-        <Sparkline values={sparkValues} color="var(--mint)" label="Load trend" />
-        <span style={{ marginLeft: 'auto' }} className="segmented" role="group" aria-label="Chart range">
-          {[['all', 'All readings'], ['1h', 'Last hour'], ['6h', 'Last 6 hours']].map(([value, labelText]) => (
-            <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{labelText}</button>
-          ))}
+      <p className="live-now">
+        Now generating <b className="num">{watts(pvNow) || '0 W'}</b> against <b className="num">{watts(loadNow) || '0 W'}</b> of load. {surplus ? 'The surplus is charging the battery.' : 'The battery covers the shortfall.'}
+      </p>
+      {loading && loadPoints.length < 2 ? <Skeleton rows={4} /> : (
+        <GenerationChart
+          genExpected={genExpected}
+          loadPoints={loadPoints}
+          nowHour={chartNow}
+          pvNow={pvNow}
+          ariaLabel="Line chart of solar generation and load from 06:00 to 19:00 WAT. The generation curve is an expected clear-sky model scaled to the measured PV reading at now, shown dashed. Load is measured feeder meter history, shown solid."
+        />
+      )}
+      <p className="small" style={{ marginTop: 12 }}>
+        Generation history is not exposed by the API yet, so the dashed curve is the expected clear-sky model scaled to the measured PV reading at now. Load is measured feeder history.
+        {health?.recorded_at ? ' Site reading ' + time.format(new Date(health.recorded_at)) + ' WAT.' : ''}
+      </p>
+    </>
+  )
+}
+
+function MetersPanel({ meters, feeders, goTo }) {
+  const [query, setQuery] = useState('')
+  const feederName = id => feeders.find(f => String(f.id) === String(id))?.name || 'Unassigned'
+  const customerMeters = meters.filter(m => m.kind !== 'feeder')
+  const recent = [...customerMeters]
+    .sort((a, b) => Date.parse(b.last_seen || 0) - Date.parse(a.last_seen || 0))
+    .slice(0, 6)
+  const shown = recent.filter(m => {
+    const q = query.trim().toLowerCase()
+    if (!q) return true
+    return [m.label, m.id, m.serial, m.customer_name, feederName(m.feeder_id)].filter(Boolean).join(' ').toLowerCase().includes(q)
+  })
+  const statusOf = m => {
+    if (!m.online) return { cls: 'off', text: m.last_seen ? 'Silent, last seen ' + ageOf(m.last_seen) : 'Offline' }
+    const bal = Number(m.balance)
+    if (Number.isFinite(bal) && bal < 20000) return { cls: 'warn', text: 'Low credit' }
+    return { cls: '', text: 'Online' }
+  }
+  return (
+    <>
+      <div className="panel-head" style={{ padding: 0 }}>
+        <div>
+          <h2>Meters</h2>
+          <p className="psub">{customerMeters.length} registered meters. Showing the six most recent activity.</p>
+        </div>
+        <span className="panel-actions search">
+          <Icon name="search" size={15} />
+          <input type="search" placeholder="Search meters" aria-label="Search meters" value={query} onChange={e => setQuery(e.target.value)} />
         </span>
       </div>
-      {historiesLoading && !series.some(s => s.points.length >= 2) ? <Skeleton rows={4} /> : <LineChart series={series} unit="kW" ariaLabel="Feeder throughput chart" />}
-      <p className="small" style={{ padding: '0 20px 14px' }}>
-        Load history comes from feeder meter readings. PV history is not exposed by the API yet, live PV is in the energy flow panel.
-      </p>
+      {shown.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Meter</th><th>Feeder</th><th>Customer</th><th className="r">Balance</th><th>Status</th></tr></thead>
+            <tbody>
+              {shown.map(m => {
+                const st = statusOf(m)
+                return (
+                  <tr key={m.id}>
+                    <td className="strong">{m.label || m.serial || m.id}</td>
+                    <td>{feederName(m.feeder_id)}</td>
+                    <td>{m.customer_name || 'Unassigned'}</td>
+                    <td className="r num">{ngn(m.balance)}</td>
+                    <td><span className={'status ' + st.cls}><i />{st.text}</span></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState icon="meter" title={query ? 'No meters match' : 'No meters yet'} copy={query ? 'Try a different search.' : 'Meters appear here once they are registered.'} />
+      )}
+      <div style={{ marginTop: 16 }}>
+        <button type="button" className="btn btn-small" onClick={() => goTo?.('Meters')}>View all meters <Icon name="arrowUpRight" size={14} /></button>
+      </div>
+    </>
+  )
+}
+
+function LedgerPanel({ summary, salesTodayKobo }) {
+  const sales = summary?.sales || []
+  const providerLabel = p => p === 'agent_cash' ? 'Agent cash top-ups' : p === 'local' ? 'Demo checkout top-ups' : labelOf(p || 'Sales')
+  return (
+    <>
+      <h2>Revenue ledger</h2>
+      <p className="psub">Double-entry. Sales by provider today, amounts in naira.</p>
+      {sales.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Entry</th><th className="r">Top-ups</th><th className="r">Amount</th></tr></thead>
+            <tbody>
+              {sales.map((row, i) => (
+                <tr key={i}>
+                  <td>{providerLabel(row.provider)}</td>
+                  <td className="r num">{row.count ?? 0}</td>
+                  <td className="r num pos">+{ngnKobo(row.total_kobo)}</td>
+                </tr>
+              ))}
+              <tr className="total-row"><td>Net today</td><td className="r num">{sales.reduce((s, r) => s + (r.count || 0), 0)}</td><td className="r num">+{ngnKobo(salesTodayKobo)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState icon="cash" title="No sales yet today" copy="Top-ups land here as agents sell credit." />
+      )}
     </>
   )
 }
@@ -272,8 +387,6 @@ function LoadChart({ meters }) {
 export function Dashboard({ goTo }) {
   const features = useFeatures()
   const dash = useFetch('/v1/dashboard')
-  // Secondary panels load after the headline data, in sequence, so the
-  // page never fires a burst of parallel requests at the API pool.
   const stage2 = Boolean(dash.data)
   const alerts = useFetch(stage2 ? '/v1/alerts' + qs({ page: 1, page_size: 100 }) : null)
   const metersA = useFetch(stage2 ? '/v1/meters' + qs({ page: 1, page_size: 100 }) : null)
@@ -282,8 +395,12 @@ export function Dashboard({ goTo }) {
   const stage4 = Boolean(metersB.data) || Boolean(metersB.error)
   const feeders = useFetch(stage4 ? '/v1/feeders' + qs({ page: 1, page_size: 100 }) : null)
   const summary = useFetch(stage4 ? '/v1/reports/summary' : null)
-  const pollTick = React.useRef(0)
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  pausedRef.current = paused
+  const pollTick = useRef(0)
   const updatedAt = useLiveReload(() => {
+    if (pausedRef.current) return
     pollTick.current += 1
     dash.reload()
     alerts.reload()
@@ -293,7 +410,7 @@ export function Dashboard({ goTo }) {
   if (!dash.data && dash.loading) {
     return (
       <>
-        <div className="stats">{[1, 2, 3, 4].map(i => <section key={i} className="stat-card"><Skeleton rows={2} /></section>)}</div>
+        <div className="panel stat-strip">{[1, 2, 3, 4].map(i => <div key={i} className="cell"><Skeleton rows={2} /></div>)}</div>
         <Panel title="Grid overview"><Skeleton rows={6} /></Panel>
       </>
     )
@@ -312,6 +429,7 @@ export function Dashboard({ goTo }) {
   const data = dash.data
   const health = data.site_health
   const meters = [...itemsOf(metersA.data), ...itemsOf(metersB.data)]
+  const feederList = itemsOf(feeders.data)
   const alertItems = itemsOf(alerts.data)
   const openAlerts = alertItems.filter(item => severityOf(item) !== 'resolved')
   const sevCounts = {
@@ -319,139 +437,99 @@ export function Dashboard({ goTo }) {
     warning: openAlerts.filter(i => severityOf(i) === 'warning').length,
     info: openAlerts.filter(i => severityOf(i) === 'info').length,
   }
-  const sevMax = Math.max(1, sevCounts.critical, sevCounts.warning, sevCounts.info)
-  const onlinePct = data.meters_total ? Math.round(((data.meters_online || 0) / data.meters_total) * 100) : 0
+  const alertsCount = alerts.data ? openAlerts.length : (data.alerts_open ?? 0)
   const salesCount = (summary.data?.sales || []).reduce((sum, row) => sum + (row.count || 0), 0)
   const recentAlerts = (data.recent_alerts || []).slice(0, 6)
+  const soc = health?.battery_soc ?? null
+  const feederCount = feederList.length || 2
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <LiveBadge updatedAt={updatedAt} />
-      </div>
-      <div className="stats">
-        <StatCard
-          label="Meters online"
-          icon="meter"
-          value={<><CountUp value={data.meters_online ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} /> <span className="muted" style={{ fontSize: 17 }}>/ {(data.meters_total ?? 0).toLocaleString('en-NG')}</span></>}
-          detail={onlinePct + '% of meters reporting right now'}
-        >
-          <div className="stat-meter" role="img" aria-label={onlinePct + ' percent of meters online'}><span style={{ width: onlinePct + '%' }} /></div>
-        </StatCard>
-        <StatCard
-          label="Customers"
-          icon="users"
-          value={<CountUp value={data.customers_total ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} />}
-          detail="Registered prepaid customers"
-        >
-          <div className="stat-meter" role="img" aria-label="All customers are on prepaid plans"><span style={{ width: '100%' }} /></div>
-          <p className="stat-detail" style={{ marginTop: 8 }}>All on prepaid plans, billed per watt-hour</p>
-        </StatCard>
-        <StatCard
-          label="Sales today"
-          icon="cash"
-          tone="accent"
-          value={<CountUp value={(data.sales_today_kobo ?? 0) / 100} format={v => '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />}
-          detail={salesCount ? salesCount + ' top-up' + (salesCount === 1 ? '' : 's') + ' credited today' : 'Top-ups credited today'}
-        >
-          {(summary.data?.sales || []).length > 0 && (
-            <div style={{ marginTop: 12, display: 'grid', gap: 7 }} aria-label="Sales split by provider">
-              {(summary.data.sales || []).map((row, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-                  <span style={{ minWidth: 74 }}>{row.provider === 'agent_cash' ? 'Agent cash' : row.provider === 'local' ? 'Demo checkout' : labelOf(row.provider || 'Sales')}</span>
-                  <span className="sev-track" style={{ flex: 1 }}>
-                    <span className="sev-fill" style={{ display: 'block', height: '100%', width: Math.max(3, ((row.total_kobo || 0) / Math.max(1, data.sales_today_kobo || 1)) * 100) + '%', background: i === 0 ? 'var(--sky)' : 'var(--mint)' }} />
-                  </span>
-                  <span className="mono">{ngnKobo(row.total_kobo)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </StatCard>
-        <StatCard
-          label="Open alerts"
-          icon="alert"
-          tone="warn"
-          value={<CountUp value={data.alerts_open ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} />}
-          detail={data.alerts_open ? 'Needs operator attention' : 'Queue is clear'}
-        >
-          {!alerts.data ? (
-            <div className="severity-bars" aria-label="Counting open alerts by severity">
-              {[1, 2, 3].map(i => <div key={i} className="skeleton-row" style={{ height: 8 }} />)}
-            </div>
-          ) : (
-          <div className="severity-bars" aria-label="Open alerts by severity">
-            {[['critical', 'Critical'], ['warning', 'Warning'], ['info', 'Info']].map(([key, labelText]) => (
-              <div className="sev-row" key={key}>
-                <span>{labelText}</span>
-                <span className="sev-track"><span className={'sev-fill sev-' + key} style={{ width: (sevCounts[key] / sevMax) * 100 + '%', display: 'block', height: '100%' }} /></span>
-                <span className="mono">{sevCounts[key]}</span>
-              </div>
-            ))}
-          </div>
-          )}
-        </StatCard>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+        <span className="updated"><span className="live-dot" aria-hidden="true" />Updated <b className="num">{time.format(updatedAt)} WAT</b></span>
+        <button type="button" className="btn btn-quiet btn-sm" aria-pressed={paused} onClick={() => setPaused(v => !v)}>
+          {paused ? 'Resume live updates' : 'Pause live updates'}
+        </button>
       </div>
 
-      <div className="dash-grid">
-        <div className="span-7">
-          <Panel title="Energy flow" sub="Solar, battery and load at the site, live">
-            {health ? (
-              <>
-                <EnergyScene pv={health.pv_w ?? 0} load={health.load_w ?? 0} soc={health.battery_soc ?? 0} inverterStatus={health.inverter_status || 'unknown'} />
-                <div className="panel-body" style={{ paddingTop: 4 }}>
-                  <div className="telemetry-grid">
-                    <div className="telemetry-tile">
-                      <span className="t-label"><Icon name="solarPanel" size={13} /> PV output</span>
-                      <div className="t-value">{watts(health.pv_w) || '0 W'}</div>
-                      <div className="t-sub">Solar generation now</div>
-                    </div>
-                    <div className="telemetry-tile">
-                      <span className="t-label"><Icon name="battery" size={13} /> Battery</span>
-                      <div className="t-value">{health.battery_soc ?? 0}%</div>
-                      <div className="battery-bar"><span style={{ width: Math.min(100, health.battery_soc ?? 0) + '%' }} /></div>
-                    </div>
-                    <div className="telemetry-tile">
-                      <span className="t-label"><Icon name="bolt" size={13} /> Surplus</span>
-                      <div className="t-value">{watts(Math.abs((health.pv_w ?? 0) - (health.load_w ?? 0))) || '0 W'}</div>
-                      <div className="t-sub">{(health.pv_w ?? 0) >= (health.load_w ?? 0) ? 'PV covers load, charging battery' : 'Battery covers the shortfall'}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="flow-stamp">
-                  <Icon name="clock" size={14} />
-                  Site reading {health.recorded_at ? time.format(new Date(health.recorded_at)) + ' WAT' : 'time unknown'}
-                </div>
-              </>
-            ) : (
-              <div className="panel-body">
-                <ComingSoon feature={featureOf(features, 'hardware_gateway')} />
-                <EmptyState icon="solarPanel" title="No site telemetry yet" copy="PV, battery and load appear here once a site gateway is connected." />
-              </div>
-            )}
-          </Panel>
+      <section className="panel stat-strip" aria-label="Key figures">
+        <div className="cell">
+          <div className="k">Meters online</div>
+          <div className="v num"><CountUp value={data.meters_online ?? 0} format={v => Math.round(v).toLocaleString('en-NG')} /> <small>/ {(data.meters_total ?? 0).toLocaleString('en-NG')}</small></div>
+          <div className="d"><b>Reporting now</b> across {feederCount} feeder{feederCount === 1 ? '' : 's'}</div>
         </div>
-        <div className="span-5">
-          <Panel title="Feeder throughput" sub="Power measured at the feeder meters">
-            <LoadChart meters={meters} />
-          </Panel>
+        <div className="cell">
+          <div className="k">Sales today</div>
+          <div className="v num"><CountUp value={(data.sales_today_kobo ?? 0) / 100} format={v => '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} /></div>
+          <div className="d">{salesCount ? salesCount + ' top-up' + (salesCount === 1 ? '' : 's') + ' credited today' : 'Top-ups credited today'}</div>
         </div>
-        <div className="span-5">
-          <Panel title="Feeder health" sub="Meters online and feeder loss per feeder">
-            <FeederHealth meters={meters} feeders={itemsOf(feeders.data)} loading={feeders.loading || metersA.loading || !stage4} />
-          </Panel>
+        <div className="cell">
+          <div className="k">Battery</div>
+          <div className="v num">{soc == null ? 'n/a' : <>{soc}<small>%</small></>}</div>
+          {soc != null && <div className="bar green"><i style={{ transform: 'scaleX(' + Math.min(100, soc) / 100 + ')' }} /></div>}
+          <div className="d">{health ? ((health.pv_w ?? 0) >= (health.load_w ?? 0) ? 'Charging from surplus PV' : 'Covering the load shortfall') : 'No site telemetry yet'}</div>
         </div>
-        <div className="span-7">
-          <Panel title="Recent alerts" sub="Latest items needing attention, grouped by severity">
-            <AlertRows items={recentAlerts} onChanged={() => { dash.reload(); alerts.reload() }} grouped />
-            <div className="view-all">
-              <button type="button" className="btn btn-small" onClick={() => goTo?.('Alerts')}>
-                View all alerts <Icon name="arrowUpRight" size={14} />
-              </button>
+        <div className="cell">
+          <div className="k">Open alerts</div>
+          <div className="v num"><CountUp value={alertsCount} format={v => Math.round(v).toLocaleString('en-NG')} /></div>
+          <div className="d">{alerts.data ? sevCounts.critical + ' critical, ' + sevCounts.warning + ' warning' + (sevCounts.warning === 1 ? '' : 's') + ', ' + sevCounts.info + ' info' : 'Counting by severity'}</div>
+        </div>
+      </section>
+
+      <div className="grid2">
+        <section className="panel panel-pad" aria-label="Generation and load">
+          <div className="panel-head">
+            <div>
+              <h2>Generation and load, today</h2>
+              <p className="psub">Solar generation against homes and load, in watts.</p>
             </div>
-          </Panel>
-        </div>
+            <span className="panel-actions legend" aria-hidden="true">
+              <span><i style={{ background: 'var(--green)' }} />Generation</span>
+              <span><i style={{ background: 'var(--faint)' }} />Load</span>
+              <span><i style={{ background: 'repeating-linear-gradient(90deg,var(--green) 0 4px,transparent 4px 7px)' }} />Expected</span>
+            </span>
+          </div>
+          {health ? (
+            <GenerationPanel meters={meters} health={health} />
+          ) : (
+            <>
+              <ComingSoon feature={featureOf(features, 'hardware_gateway')} />
+              <EmptyState icon="solarPanel" title="No site telemetry yet" copy="PV, battery and load appear here once a site gateway is connected." />
+            </>
+          )}
+        </section>
+
+        <section className="panel panel-pad" aria-label="Feeders">
+          <h2>Feeders</h2>
+          <p className="psub">Meters online and feeder loss, from the same live lists.</p>
+          <FeedersPanel meters={meters} feeders={feederList} loading={feeders.loading || metersA.loading || !stage4} soc={soc} />
+        </section>
       </div>
+
+      <div className="grid2">
+        <section className="panel panel-pad" aria-label="Meters">
+          <MetersPanel meters={meters} feeders={feederList} goTo={goTo} />
+        </section>
+        <section className="panel panel-pad" aria-label="Revenue ledger">
+          <LedgerPanel summary={summary.data} salesTodayKobo={data.sales_today_kobo ?? 0} />
+        </section>
+      </div>
+
+      <section className="panel" style={{ marginTop: 20 }} aria-label="Open alerts">
+        <div className="panel-head">
+          <div>
+            <h2>Open alerts</h2>
+            <p className="psub">{alertsCount} open. {sevCounts.critical} critical, {sevCounts.warning} warnings, {sevCounts.info} info.</p>
+          </div>
+          <span className="panel-actions"><LiveBadge updatedAt={updatedAt} /></span>
+        </div>
+        <AlertRows items={recentAlerts} onChanged={() => { dash.reload(); alerts.reload() }} grouped />
+        <div className="view-all">
+          <button type="button" className="btn btn-small" onClick={() => goTo?.('Alerts')}>
+            View all alerts <Icon name="arrowUpRight" size={14} />
+          </button>
+        </div>
+      </section>
     </>
   )
 }

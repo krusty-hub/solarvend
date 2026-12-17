@@ -98,7 +98,7 @@ function UsagePanel({ meter, statementItems, statementLoading }) {
 
   const balanceSeries = useMemo(() => [{
     label: 'Balance',
-    color: 'var(--mint)',
+    color: 'var(--green)',
     points: [...statementItems]
       .filter(item => item.balance != null && item.recorded_at)
       .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at))
