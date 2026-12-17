@@ -457,26 +457,8 @@ export function Drawer({ open, title, sub, onClose, children, wide }) {
   )
 }
 
-export function initialTheme() {
-  const saved = window.localStorage.getItem('solarvend-theme')
-  if (saved === 'light' || saved === 'dark') return saved
-  // Night grid is the hero theme; light stays one toggle away.
-  return 'dark'
-}
-
-export function ThemeToggle() {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || initialTheme())
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    window.localStorage.setItem('solarvend-theme', theme)
-  }, [theme])
-  return (
-    <div className="theme-toggle" role="group" aria-label="Colour theme">
-      <button type="button" aria-pressed={theme === 'light'} aria-label="Light theme" onClick={() => setTheme('light')}><Icon name="sun" size={16} /></button>
-      <button type="button" aria-pressed={theme === 'dark'} aria-label="Dark theme" onClick={() => setTheme('dark')}><Icon name="moon" size={16} /></button>
-    </div>
-  )
-}
+// v3 is light only. The theme toggle and dark tokens were removed with
+// the redesign; there is no theme state left to manage.
 
 // Poll a reload function while the tab is visible. Pauses when hidden.
 export function useLiveReload(reload, ms = 16000) {

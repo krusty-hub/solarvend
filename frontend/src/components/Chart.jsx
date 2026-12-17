@@ -6,7 +6,9 @@ const W = 720
 const H = 260
 const PAD = { left: 52, right: 16, top: 14, bottom: 34 }
 
-export const PASTEL = ['var(--sky)', 'var(--mint)', 'var(--amber)', 'var(--soft-coral)', 'var(--periwinkle)']
+// v3 series palette: green signal first, then ink and neutrals. Color
+// stays signal, never decoration.
+export const PASTEL = ['var(--green)', 'var(--ink)', 'var(--amber)', 'var(--faint)', 'var(--ink-2)']
 
 function niceTicks(min, max, count = 4) {
   if (min === max) { min -= 1; max += 1 }
@@ -101,17 +103,10 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
           <defs>
             {prepared.map((s, i) => (
               <linearGradient key={s.label} id={'fill-' + uid + '-' + i} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={s.color} stopOpacity="0.34" />
-                <stop offset="100%" stopColor={s.color} stopOpacity="0.02" />
+                <stop offset="0%" stopColor={s.color} stopOpacity="0.10" />
+                <stop offset="100%" stopColor={s.color} stopOpacity="0.01" />
               </linearGradient>
             ))}
-            <filter id={'glow-' + uid} x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="3.2" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
           </defs>
           {ticks.map((tick, i) => (
             <g key={i}>
@@ -134,11 +129,10 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
                   d={line}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth="2.6"
+                  strokeWidth="2.2"
                   strokeDasharray={s.dash || undefined}
                   strokeLinejoin="round"
                   strokeLinecap="round"
-                  filter={'url(#glow-' + uid + ')'}
                   initial={reduce ? false : { pathLength: 0 }}
                   animate={{ pathLength: 1 }}
                   transition={{ duration: 0.9, ease: 'easeOut' }}
@@ -207,7 +201,7 @@ export function LineChart({ series, unit = '', formatValue, height = H, showTabl
   )
 }
 
-export function Sparkline({ values, color = 'var(--mint)', width = 120, height = 34, label }) {
+export function Sparkline({ values, color = 'var(--green)', width = 120, height = 34, label }) {
   const uid = useId().replaceAll(':', '')
   const clean = (values || []).filter(v => Number.isFinite(v))
   if (clean.length < 2) return null
@@ -254,10 +248,10 @@ export function BalanceGauge({ value, threshold, max, label }) {
   const low = threshold && value < threshold
   const warn = threshold && value < threshold * 2
   const gradStops = low
-    ? [['0%', 'var(--soft-coral)'], ['100%', 'var(--coral)']]
+    ? [['0%', 'var(--red)'], ['100%', 'var(--red)']]
     : warn
-      ? [['0%', 'var(--amber)'], ['100%', 'var(--amber-2)']]
-      : [['0%', 'var(--sky)'], ['55%', 'var(--mint)'], ['100%', 'var(--volt)']]
+      ? [['0%', 'var(--amber)'], ['100%', 'var(--amber)']]
+      : [['0%', 'var(--green)'], ['100%', 'var(--green)']]
   return (
     <svg className="gauge" viewBox="0 0 200 112" role="img" aria-label={label || 'Balance gauge'}>
       <defs>
@@ -265,7 +259,7 @@ export function BalanceGauge({ value, threshold, max, label }) {
           {gradStops.map(([off, c]) => <stop key={off} offset={off} stopColor={c} />)}
         </linearGradient>
       </defs>
-      <path d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + ex + ' ' + ey} fill="none" stroke="var(--line-strong)" strokeWidth="13" strokeLinecap="round" opacity="0.55" />
+      <path d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + ex + ' ' + ey} fill="none" stroke="var(--card-2)" strokeWidth="13" strokeLinecap="round" />
       <motion.path
         d={'M' + sx + ' ' + sy + ' A' + r + ' ' + r + ' 0 0 1 ' + vx + ' ' + vy}
         fill="none"
@@ -298,7 +292,7 @@ export function ReadingsChart({ points }) {
   const [field, setField] = useState('voltage_mv')
   const series = useMemo(() => [{
     label: field === 'voltage_mv' ? 'Voltage' : 'Current',
-    color: field === 'voltage_mv' ? 'var(--amber)' : 'var(--mint)',
+    color: field === 'voltage_mv' ? 'var(--amber)' : 'var(--green)',
     points: (points || []).filter(p => p[field] != null).map(p => ({ t: Date.parse(p.recorded_at), v: Number(p[field]) / 1000 })),
   }], [points, field])
   return (
@@ -400,6 +394,84 @@ export function DonutChart({ segments, centerLabel, centerValue, ariaLabel = 'Sh
       <text x={c} y={c - 2} textAnchor="middle" className="donut-center" fontSize="17">{centerValue}</text>
       <text x={c} y={c + 16} textAnchor="middle" className="donut-sub">{centerLabel}</text>
     </svg>
+  )
+}
+
+// Clear-sky solar model for the expected generation curve. A bell
+// peaking at 13:00 WAT, scaled so the curve passes through the measured
+// PV reading at the current hour. The curve is a model, never presented
+// as measured history.
+export function expectedGenAt(hour, pvNow, nowHour) {
+  const bell = h => Math.exp(-Math.pow(h - 13, 2) / (2 * 3.4 * 3.4))
+  const base = bell(nowHour)
+  const peak = base > 0.05 && pvNow > 0 ? pvNow / base : 6400
+  return Math.max(0, peak * bell(hour))
+}
+
+export function watHourNow(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', hour12: false, timeZone: 'Africa/Lagos' }).formatToParts(date)
+  const hour = Number(parts.find(p => p.type === 'hour')?.value || 0)
+  const minute = Number(parts.find(p => p.type === 'minute')?.value || 0)
+  return hour + minute / 60
+}
+
+// Generation and load for one day, 06:00 to 19:00 WAT. Measured
+// generation is solid up to the now point; expected generation is
+// dashed and labeled. Load is measured points when supplied. Callers
+// pass series in hour space: [{ h, v }] with v in watts.
+export function GenerationChart({ genMeasured = [], genExpected = [], loadPoints = [], nowHour, pvNow, ariaLabel }) {
+  const GW = 880
+  const GH = 300
+  const padL = 58
+  const padR = 16
+  const padT = 18
+  const padB = 30
+  const x0 = 6
+  const x1 = 19
+  const allV = [...genMeasured, ...genExpected, ...loadPoints].map(p => p.v)
+  const yMax = Math.max(1000, Math.ceil(Math.max(...allV, pvNow || 0, 1) * 1.12 / 1000) * 1000)
+  const iw = GW - padL - padR
+  const ih = GH - padT - padB
+  const X = h => padL + ((h - x0) / (x1 - x0)) * iw
+  const Y = v => padT + ih - (v / yMax) * ih
+  const path = pts => pts.filter(p => p.h >= x0 && p.h <= x1).map((p, i) => (i ? 'L' : 'M') + X(p.h).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ')
+  const measuredPath = genMeasured.length >= 2 ? path(genMeasured) : ''
+  const expectedPath = genExpected.length >= 2 ? path(genExpected) : ''
+  const loadPath = loadPoints.length >= 2 ? path(loadPoints) : ''
+  const areaPath = measuredPath
+    ? measuredPath + ' L' + X(Math.min(nowHour, x1)).toFixed(1) + ' ' + Y(0) + ' L' + X(x0) + ' ' + Y(0) + ' Z'
+    : ''
+  const gridValues = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(yMax * f))
+  const nowInRange = nowHour >= x0 && nowHour <= x1
+  const nowY = pvNow != null ? Y(pvNow) : null
+  const expectedLabelAt = genExpected.length ? genExpected[Math.floor(genExpected.length * 0.72)] : null
+  const loadLabelAt = loadPoints.length ? loadPoints.at(-1) : null
+  return (
+    <div className="chart-box">
+      <svg viewBox={'0 0 ' + GW + ' ' + GH} role="img" aria-label={ariaLabel || 'Line chart of solar generation and load from 06:00 to 19:00 WAT. Measured generation is solid up to now, expected generation is dashed after now.'}>
+        {gridValues.map(v => (
+          <g key={v}>
+            <line x1={padL} y1={Y(v)} x2={GW - padR} y2={Y(v)} stroke="#131316" strokeOpacity="0.07" strokeWidth="1" />
+            <text x={padL - 8} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="#5f5f6a">{v === 0 ? '0' : (Math.round(v / 100) / 10) + 'k W'}</text>
+          </g>
+        ))}
+        {[6, 9, 12, 15, 18].map(h => (
+          <text key={h} x={X(h)} y={GH - 8} textAnchor="middle" fontSize="11" fill="#5f5f6a">{h < 10 ? '0' + h : h}</text>
+        ))}
+        {areaPath && <path d={areaPath} fill="#177245" fillOpacity="0.06" />}
+        {loadPath && <path d={loadPath} fill="none" stroke="#85858f" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />}
+        {expectedPath && <path d={expectedPath} fill="none" stroke="#177245" strokeWidth="2" strokeDasharray="5 5" strokeLinecap="round" />}
+        {measuredPath && <path d={measuredPath} fill="none" stroke="#177245" strokeWidth="2.25" strokeLinecap="round" />}
+        {nowInRange && nowY != null && (
+          <g>
+            <circle cx={X(nowHour)} cy={nowY} r="4" fill="#177245" stroke="#ffffff" strokeWidth="2" />
+            <text x={X(nowHour) + 10} y={nowY - 8} fontSize="11.5" fontWeight="600" fill="#131316">now</text>
+          </g>
+        )}
+        {expectedLabelAt && <text x={X(expectedLabelAt.h)} y={Y(expectedLabelAt.v) - 10} fontSize="11.5" fill="#5f5f6a">expected</text>}
+        {loadLabelAt && <text x={Math.min(X(loadLabelAt.h), GW - padR - 34)} y={Y(loadLabelAt.v) - 8} fontSize="11.5" fill="#5f5f6a">load</text>}
+      </svg>
+    </div>
   )
 }
 

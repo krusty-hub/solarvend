@@ -1,29 +1,24 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import '@fontsource/sora/latin-600.css'
-import '@fontsource/sora/latin-700.css'
-import '@fontsource/sora/latin-800.css'
+import '@fontsource/bricolage-grotesque/latin-600.css'
+import '@fontsource/bricolage-grotesque/latin-700.css'
+import '@fontsource/bricolage-grotesque/latin-800.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-600.css'
-import '@fontsource/jetbrains-mono/latin-400.css'
-import '@fontsource/jetbrains-mono/latin-500.css'
-import '@fontsource/jetbrains-mono/latin-600.css'
 import './style.css'
 import { api, post, useFetch } from './api'
 import { STAFF_ROLES, initialsOf, roleLabel, staffMenu, time } from './utils'
 import { Wordmark } from './components/Wordmark'
 import { Icon } from './components/Icon'
 import { Login } from './components/Login'
-import { ThemeToggle, initialTheme } from './components/common'
+import { Landing } from './components/Landing'
 import { AlertsPage, Dashboard } from './components/Dashboard'
 import { MetersPage } from './components/Meters'
 import { RegistryPage } from './components/Registry'
 import { IntegrationsPage, ReportsPage, TariffsPage, UsersPage } from './components/Admin'
 import { AgentWorkspace, CustomerWorkspace } from './components/Workspaces'
-
-const Landing = lazy(() => import('./components/Landing').then(m => ({ default: m.Landing })))
 
 const PAGES = {
   Dashboard: { title: 'Grid overview', icon: 'overview', context: 'OPERATIONS', desc: 'Live generation, feeder health, sales and alerts across the mini-grid.' },
@@ -137,7 +132,6 @@ function Workspace({ user, onLogout }) {
           </span>
           <span className="topbar-spacer" />
           <Clock />
-          <ThemeToggle />
           <span className="email-chip">
             <span className="avatar" aria-hidden="true">{initialsOf(user.name || user.email)}</span>
             <span>{user.email}</span>
@@ -147,9 +141,10 @@ function Workspace({ user, onLogout }) {
         <main>
           <div className="page-head">
             <div>
-              <div className="eyebrow">{meta.context}</div>
               <h1>{meta.title}</h1>
-              {meta.desc && <p className="page-desc">{meta.desc}</p>}
+              {page === 'Dashboard'
+                ? <p className="page-desc">{new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date())}. All figures seeded demo data.</p>
+                : meta.desc && <p className="page-desc">{meta.desc}</p>}
             </div>
           </div>
           {!menu.length && (
@@ -247,12 +242,14 @@ function App() {
   const [bootError, setBootError] = useState('')
   const hash = useHashRoute()
   useEffect(() => {
-    document.documentElement.dataset.theme = initialTheme()
     api('/v1/auth/me')
       .then(data => setUser(data.user))
       .catch(err => {
         setUser(null)
-        if (err.status && err.status !== 401) setBootError(err.message)
+        // 401 is signed out. 0 and 5xx mean the demo backend is still
+        // waking; the landing already explains that state, so no red
+        // banner over the public surface.
+        if (err.status && err.status !== 401 && err.status < 500) setBootError(err.message)
       })
   }, [])
 
@@ -264,9 +261,7 @@ function App() {
     return (
       <>
         {bootError && <p role="alert" className="error boot">{bootError}</p>}
-        <Suspense fallback={<div className="boot" role="status"><Wordmark /></div>}>
-          <Landing onSignIn={() => { window.location.hash = '#/login' }} />
-        </Suspense>
+        <Landing onSignIn={() => { window.location.hash = '#/login' }} />
       </>
     )
   }

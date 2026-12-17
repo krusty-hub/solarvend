@@ -7,11 +7,8 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^5.3.2",
     "@fontsource/inter": "^5.3.2",
-    "@fontsource/jetbrains-mono": "^5.3.1",
-    "@fontsource/sora": "^5.3.1",
-    "animejs": "^5.0.1",
-    "konva": "^10.14.0",
     "lottie-web": "^5.13.0",
     "motion": "^15.0.2",
     "react": "^19.2.0",
