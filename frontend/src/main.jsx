@@ -126,9 +126,6 @@ function Workspace({ user, onLogout }) {
         <header className="topbar">
           <span className="breadcrumb">
             <span className="crumb-brand"><Wordmark compact /></span>
-            <span className="crumb-root">SolarVend</span>
-            <span className="crumb-sep" aria-hidden="true"><Icon name="chevronRight" size={14} /></span>
-            <strong>{meta.title}</strong>
           </span>
           <span className="topbar-spacer" />
           <Clock />

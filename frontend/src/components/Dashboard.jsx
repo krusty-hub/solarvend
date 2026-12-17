@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { featureOf, itemsOf, post, qs, useFeatures, useFetch } from '../api'
 import { ageOf, labelOf, ngn, ngnKobo, time, watts } from '../utils'
@@ -396,6 +398,8 @@ export function Dashboard({ goTo }) {
   const feeders = useFetch(stage4 ? '/v1/feeders' + qs({ page: 1, page_size: 100 }) : null)
   const summary = useFetch(stage4 ? '/v1/reports/summary' : null)
   const [paused, setPaused] = useState(false)
+  const rootRef = useRef(null)
+  const enteredRef = useRef(false)
   const pausedRef = useRef(false)
   pausedRef.current = paused
   const pollTick = useRef(0)
@@ -406,6 +410,17 @@ export function Dashboard({ goTo }) {
     alerts.reload()
     if (pollTick.current % 2 === 0) { metersA.reload(); metersB.reload() }
   })
+
+  // Panels settle in once, when the first data lands. Live reloads
+  // after that swap values in place with no re-entry motion.
+  useGSAP(() => {
+    if (enteredRef.current || !rootRef.current) return
+    enteredRef.current = true
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    gsap.from(rootRef.current.querySelectorAll('.stat-strip .cell, .grid2 .panel, .dash-grid .panel'), {
+      y: 14, autoAlpha: 0, duration: 0.55, ease: 'power3.out', stagger: 0.06, clearProps: 'transform,opacity,visibility',
+    })
+  }, { scope: rootRef, dependencies: [Boolean(dash.data)] })
 
   if (!dash.data && dash.loading) {
     return (
@@ -444,7 +459,7 @@ export function Dashboard({ goTo }) {
   const feederCount = feederList.length || 2
 
   return (
-    <>
+    <div ref={rootRef}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <span className="updated"><span className="live-dot" aria-hidden="true" />Updated <b className="num">{time.format(updatedAt)} WAT</b></span>
         <button type="button" className="btn btn-quiet btn-sm" aria-pressed={paused} onClick={() => setPaused(v => !v)}>
@@ -465,7 +480,7 @@ export function Dashboard({ goTo }) {
         </div>
         <div className="cell">
           <div className="k">Battery</div>
-          <div className="v num">{soc == null ? 'n/a' : <>{soc}<small>%</small></>}</div>
+          <div className="v num">{soc == null ? 'n/a' : <><CountUp value={soc} format={v => String(Math.round(v))} /><small>%</small></>}</div>
           {soc != null && <div className="bar green"><i style={{ transform: 'scaleX(' + Math.min(100, soc) / 100 + ')' }} /></div>}
           <div className="d">{health ? ((health.pv_w ?? 0) >= (health.load_w ?? 0) ? 'Charging from surplus PV' : 'Covering the load shortfall') : 'No site telemetry yet'}</div>
         </div>
@@ -530,7 +545,7 @@ export function Dashboard({ goTo }) {
           </button>
         </div>
       </section>
-    </>
+    </div>
   )
 }
 

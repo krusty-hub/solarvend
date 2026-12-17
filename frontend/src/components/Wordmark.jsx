@@ -23,7 +23,7 @@ export function Wordmark({ compact = false }) {
   return (
     <span className="logo">
       <BrandMark size={compact ? 24 : 26} />
-      <span className="brand-text">SolarVend{!compact && <small>MINI-GRID BILLING</small>}</span>
+      <span className="brand-text">SolarVend{!compact && <small>Mini-grid billing</small>}</span>
     </span>
   )
 }

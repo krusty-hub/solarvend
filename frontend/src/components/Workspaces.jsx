@@ -289,10 +289,10 @@ export function CustomerWorkspace({ user }) {
                 : 'Top up any time to keep your supply on.'}
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-              <a className="button-link" href="#topup" style={{ background: 'var(--accent)', borderColor: 'var(--accent)', color: '#231303', fontWeight: 650 }}>
+              <a className="btn btn-primary" href="#topup">
                 <Icon name="cash" size={16} /> Top up
               </a>
-              <a className="button-link" href="#statement" style={{ background: 'transparent', color: '#EAF3EA', borderColor: 'var(--brand-ink-2)' }}>
+              <a className="btn btn-ghost" href="#statement">
                 <Icon name="receipt" size={16} /> Statement
               </a>
             </div>
@@ -553,9 +553,9 @@ export function AgentWorkspace() {
             <div className="hero-balance">
               <CountUp value={floatNaira} format={v => '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
             </div>
-            <p>You earn <strong style={{ color: '#FCD34D' }}>{commissionPct}</strong> on every top-up you sell. Commission earned so far and not yet paid out: <span className="mono">{ngn(data.commission_balance)}</span>.</p>
+            <p>You earn <strong style={{ color: 'var(--green)' }}>{commissionPct}</strong> on every top-up you sell. Commission earned so far and not yet paid out: <span className="mono">{ngn(data.commission_balance)}</span>.</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-              <a className="button-link" href="#sell" style={{ background: 'var(--accent)', borderColor: 'var(--accent)', color: '#231303', fontWeight: 650 }}>
+              <a className="btn btn-primary" href="#sell">
                 <Icon name="cash" size={16} /> Sell a top-up
               </a>
             </div>
