@@ -225,7 +225,13 @@ function Workspace({ user, onLogout }) {
 function useHashRoute() {
   const [hash, setHash] = useState(() => window.location.hash || '#/')
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash || '#/')
+    const onChange = () => {
+      setHash(window.location.hash || '#/')
+      // Route changes start at the top; in-page anchors on the landing
+      // (#live, #how, #roles, #status) keep their scroll position.
+      const next = window.location.hash || '#/'
+      if (next === '#/' || next === '#/login') window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
