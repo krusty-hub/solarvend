@@ -39,6 +39,7 @@
   --ok: #4ADE80;
   --warn: #FFB224;
   --bad: #FB7185;
+  --on-bad: #231303;
   --info: #38BDF8;
   --accent: #FFB224;
   --brand: #4ADE80;
@@ -88,6 +89,7 @@
   --ok: #15803D;
   --warn: #B45309;
   --bad: #BE123C;
+  --on-bad: #FFFFFF;
   --info: #0369A1;
   --accent: #B45309;
   --brand: #166534;
@@ -169,7 +171,7 @@ button { font-family: inherit; }
   box-shadow: 0 9px 26px rgba(255, 160, 40, 0.3);
 }
 .btn-primary:hover:not(:disabled) { box-shadow: 0 14px 34px rgba(255, 160, 40, 0.42); }
-.btn-danger { background: var(--bad); border-color: transparent; color: #fff; }
+.btn-danger { background: var(--bad); border-color: transparent; color: var(--on-bad); }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-small { min-height: 37px; padding: 7px 14px; font-size: 13px; }
 .btn-block { width: 100%; }
@@ -224,7 +226,7 @@ input[type="datetime-local"] { font-family: var(--font-mono); font-size: 13px; }
   border: 1px solid var(--line-strong);
   background: var(--panel-2); color: var(--ink-2);
   font-size: 13.5px; font-weight: 550; cursor: pointer;
-  transition: all 0.16s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transition: transform 0.16s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.16s cubic-bezier(0.34, 1.4, 0.64, 1), border-color 0.16s cubic-bezier(0.34, 1.4, 0.64, 1), color 0.16s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 .chip:hover { border-color: var(--amber); transform: translateY(-1px); }
 .chip[aria-pressed="true"] {
@@ -241,7 +243,7 @@ input[type="datetime-local"] { font-family: var(--font-mono); font-size: 13px; }
 .segmented button {
   border: none; background: none; color: var(--muted);
   font-size: 13px; font-weight: 550; padding: 7px 13px; border-radius: var(--radius-pill); cursor: pointer; min-height: 35px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .segmented button[aria-pressed="true"] { background: var(--panel-solid); color: var(--ink); box-shadow: 0 1px 6px rgba(0,0,0,0.2); }
 [data-theme="dark"] .segmented button[aria-pressed="true"] { background: rgba(255,255,255,0.13); }
@@ -755,7 +757,7 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
   min-height: 43px; padding: 9px 16px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); background: var(--panel);
   color: var(--muted); font-size: 14px; font-weight: 550; cursor: pointer;
-  transition: all 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
+  transition: transform 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), background-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), border-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 .tab-btn:hover { color: var(--ink); border-color: var(--amber); transform: translateY(-1px); }
 .tab-btn[aria-selected="true"] {
@@ -879,7 +881,7 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
   min-height: 45px; padding: 9px 18px; border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong); background: var(--panel-2);
   font-family: var(--font-mono); font-size: 14.5px; font-weight: 600; color: var(--ink);
-  cursor: pointer; transition: all 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
+  cursor: pointer; transition: transform 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), background-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), border-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 .amount-chip:hover:not(:disabled) { border-color: var(--amber); transform: translateY(-1px); }
 .amount-chip[aria-pressed="true"] {
@@ -994,7 +996,7 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
   min-height: 41px; padding: 8px 15px; border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong); background: var(--panel-2);
   color: var(--ink-2); font-size: 13.5px; font-weight: 550; cursor: pointer;
-  transition: all 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
+  transition: transform 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), background-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), border-color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1), color 0.16s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 .role-chip:hover { border-color: var(--amber); color: var(--ink); transform: translateY(-1px); }
 .role-chip[aria-pressed="true"] { background: linear-gradient(135deg, var(--amber), var(--amber-2)); border-color: transparent; color: var(--amber-ink); }
@@ -1355,5 +1357,6 @@ main { padding: 26px 28px 90px; max-width: 1460px; width: 100%; margin: 0 auto; 
   }
   .skeleton-row { animation: none; }
   .live-dot { animation: none; }
+  .hero-card::before { animation: none; }
   .preview-frame { transform: none; }
 }

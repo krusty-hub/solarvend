@@ -32,10 +32,13 @@ function useInViewOnce() {
   return [ref, seen]
 }
 
-// Animated counter driven by anime.js when scrolled into view.
+// Animated counter driven by anime.js when scrolled into view. The final
+// value renders immediately, so first paint never reads 0 while the backend
+// or the animation library is still loading; counting up from 0 is an
+// enhancement that runs only once the counter is in view.
 function AnimeCounter({ value, suffix = '', format }) {
   const [ref, seen] = useInViewOnce()
-  const [display, setDisplay] = useState(0)
+  const [display, setDisplay] = useState(value)
   const reduce = useReducedMotion()
   useEffect(() => {
     if (!seen) return undefined
@@ -58,20 +61,28 @@ function AnimeCounter({ value, suffix = '', format }) {
   return <span ref={ref}>{(format ? format(display) : display.toLocaleString('en-NG')) + suffix}</span>
 }
 
-function HeroTickers() {
-  const [tick, setTick] = useState({ pv: 5656, soc: 72, homes: 20 })
+// One shared illustrative tick drives both the energy-flow diagram and the
+// tiles under it, so the two can never show contradictory numbers. Under
+// reduced motion the values hold still everywhere.
+function useHeroTick() {
+  const [tick, setTick] = useState({ pv: 5656, load: 240, soc: 72, homes: 20 })
   const reduce = useReducedMotion()
   useEffect(() => {
     if (reduce) return undefined
     const timer = setInterval(() => {
       setTick(prev => ({
         pv: Math.max(4200, Math.min(7100, prev.pv + Math.round((Math.random() - 0.46) * 220))),
+        load: Math.max(180, Math.min(320, prev.load + Math.round((Math.random() - 0.5) * 36))),
         soc: Math.max(64, Math.min(86, prev.soc + (Math.random() > 0.72 ? 1 : 0))),
         homes: Math.max(18, Math.min(24, prev.homes + (Math.random() > 0.8 ? (Math.random() > 0.5 ? 1 : -1) : 0))),
       }))
     }, 2400)
     return () => clearInterval(timer)
   }, [reduce])
+  return tick
+}
+
+function HeroTickers({ tick }) {
   return (
     <div className="scene-tickers" aria-label="Illustrative live values">
       <div className="scene-ticker">
@@ -358,12 +369,13 @@ const ROLES = [
 function RoleStack() {
   const [front, setFront] = useState(0)
   const [paused, setPaused] = useState(false)
+  const [held, setHeld] = useState(false)
   const reduce = useReducedMotion()
   useEffect(() => {
-    if (paused || reduce) return undefined
+    if (paused || held || reduce) return undefined
     const timer = setInterval(() => setFront(f => (f + 1) % ROLES.length), 3600)
     return () => clearInterval(timer)
-  }, [paused, reduce])
+  }, [paused, held, reduce])
 
   return (
     <div
@@ -379,6 +391,14 @@ function RoleStack() {
             {role.title}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={held}
+          aria-label={held ? 'Resume automatic card cycling' : 'Pause automatic card cycling'}
+          onClick={() => setHeld(v => !v)}
+        >
+          {held ? 'Play' : 'Pause'}
+        </button>
       </div>
       {ROLES.map((role, i) => {
         const offset = (i - front + ROLES.length) % ROLES.length
@@ -494,6 +514,12 @@ const LIVE_TODAY = [
 
 function HonestyStrip() {
   const features = useFeatures()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (features) return undefined
+    const timer = setTimeout(() => setSlow(true), 2500)
+    return () => clearTimeout(timer)
+  }, [features])
   const comingSoon = features
     ? Object.values(features).filter(f => f.status === 'coming_soon')
     : []
@@ -516,7 +542,11 @@ function HonestyStrip() {
         <div className="honesty-card" style={{ height: '100%' }}>
           <h3><Icon name="clock" size={19} /> Coming soon</h3>
           {!features ? (
-            <p className="small">Checking the live feature list from the server.</p>
+            <p className="small">
+              {slow
+                ? 'The demo backend sleeps when idle and is waking up. The live feature list will appear here as soon as it answers.'
+                : 'Checking the live feature list from the server.'}
+            </p>
           ) : (
             <ul>
               {comingSoon.map(f => (
@@ -537,6 +567,7 @@ function HonestyStrip() {
 }
 
 export function Landing({ onSignIn }) {
+  const tick = useHeroTick()
   return (
     <div className="landing">
       <header className="landing-nav">
@@ -593,8 +624,8 @@ export function Landing({ onSignIn }) {
                   <span>energy flow | demo site</span>
                   <span style={{ marginLeft: 'auto' }}>product illustration</span>
                 </div>
-                <EnergyScene pv={5656} load={240} soc={72} inverterStatus="online" illustration />
-                <HeroTickers />
+                <EnergyScene pv={tick.pv} load={tick.load} soc={tick.soc} inverterStatus="online" illustration />
+                <HeroTickers tick={tick} />
               </div>
             </motion.div>
           </div>
@@ -662,7 +693,7 @@ export function Landing({ onSignIn }) {
             <div className="section-head">
               <div className="eyebrow">Roles</div>
               <h2>Three workspaces, one ledger.</h2>
-              <p>Cards cycle on their own. Pick a role to bring its workspace to the front.</p>
+              <p>Cards cycle on their own. Pick a role to bring its workspace to the front, or pause the cycle.</p>
             </div>
           </Reveal>
           <Reveal>

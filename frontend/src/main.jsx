@@ -238,6 +238,11 @@ function useHashRoute() {
 }
 
 function App() {
+  // user: undefined while the auth check is still in flight, null when
+  // signed out, the user object when signed in. The public surface renders
+  // immediately and auth resolves in the background, so first paint never
+  // waits on a sleeping backend; the workspace swaps in only if a user
+  // comes back.
   const [user, setUser] = useState(undefined)
   const [bootError, setBootError] = useState('')
   const hash = useHashRoute()
@@ -251,34 +256,26 @@ function App() {
       })
   }, [])
 
-  if (user === undefined) {
-    return (
-      <div className="boot" role="status">
-        <Wordmark />
-        <p>Starting SolarVend</p>
-      </div>
-    )
+  if (user) {
+    return <Workspace key={user.id} user={user} onLogout={() => { setUser(null); window.location.hash = '#/' }} />
   }
-  if (!user) {
-    const onLoginRoute = hash.startsWith('#/login')
-    if (!onLoginRoute) {
-      return (
-        <>
-          {bootError && <p role="alert" className="error boot">{bootError}</p>}
-          <Suspense fallback={<div className="boot" role="status"><Wordmark /></div>}>
-            <Landing onSignIn={() => { window.location.hash = '#/login' }} />
-          </Suspense>
-        </>
-      )
-    }
+  const onLoginRoute = hash.startsWith('#/login')
+  if (!onLoginRoute) {
     return (
       <>
         {bootError && <p role="alert" className="error boot">{bootError}</p>}
-        <Login onLogin={setUser} onBack={() => { window.location.hash = '#/' }} />
+        <Suspense fallback={<div className="boot" role="status"><Wordmark /></div>}>
+          <Landing onSignIn={() => { window.location.hash = '#/login' }} />
+        </Suspense>
       </>
     )
   }
-  return <Workspace key={user.id} user={user} onLogout={() => { setUser(null); window.location.hash = '#/' }} />
+  return (
+    <>
+      {bootError && <p role="alert" className="error boot">{bootError}</p>}
+      <Login onLogin={setUser} onBack={() => { window.location.hash = '#/' }} />
+    </>
+  )
 }
 
 createRoot(document.getElementById('root')).render(
