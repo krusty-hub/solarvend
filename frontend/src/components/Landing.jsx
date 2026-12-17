@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { useGSAP } from '@gsap/react'
+import { CountUp } from './common'
+
+gsap.registerPlugin(ScrollTrigger)
 import { useReducedMotion } from 'motion/react'
 import { useFeatures } from '../api'
 import { Wordmark } from './Wordmark'
@@ -96,6 +102,7 @@ function StatusSection({ features }) {
 }
 
 export function Landing({ onSignIn }) {
+  const rootRef = useRef(null)
   const features = useFeatures()
   const { state, paused, setPaused, reduce } = useDemoState()
   const nowHour = useMemo(() => watHourNow(), [])
@@ -124,8 +131,36 @@ export function Landing({ onSignIn }) {
 
   const surplus = state.pv >= state.load
 
+  // One orchestrated moment: hero lines rise, then sub, actions, and
+  // photo settle; below the fold, sections reveal once as they enter.
+  // Initial states come from GSAP only, so the page reads complete
+  // with scripting off, and reduced motion gets final states.
+  useGSAP(() => {
+    const mm = gsap.matchMedia()
+    mm.add({ reduceMotion: '(prefers-reduced-motion: reduce)' }, context => {
+      if (context.conditions.reduceMotion) return undefined
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+      tl.from('.hero .line', { yPercent: 115, duration: 0.75, stagger: 0.1 })
+        .from('.hero-sub', { y: 16, autoAlpha: 0, duration: 0.55 }, '-=0.4')
+        .from('.hero-actions', { y: 12, autoAlpha: 0, duration: 0.5 }, '-=0.35')
+        .from('.hero-note', { autoAlpha: 0, duration: 0.45 }, '-=0.3')
+        .from('.media', { clipPath: 'inset(0 0 100% 0)', duration: 0.8, ease: 'power3.inOut' }, '-=0.35')
+        .from('.media img', { scale: 1.06, duration: 1.1, ease: 'power3.out' }, '<')
+        .from('.stats .stat', { y: 14, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, '-=0.7')
+      const revealTargets = '.section h2, .section .lede, .live-panel, .row, .frow, .role, .status-col, .cta h2, .cta p, .cta .hero-actions'
+      gsap.set(revealTargets, { autoAlpha: 0 })
+      ScrollTrigger.batch(revealTargets, {
+        start: 'top 88%',
+        once: true,
+        onEnter: els => gsap.fromTo(els, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, ease: 'power3.out', stagger: 0.06, overwrite: true }),
+      })
+      return undefined
+    })
+    return () => mm.revert()
+  }, { scope: rootRef })
+
   return (
-    <>
+    <div className="landing" ref={rootRef}>
       <header className="nav">
         <div className="wrap nav-in">
           <a href="#/" aria-label="SolarVend home"><Wordmark compact /></a>
@@ -141,7 +176,7 @@ export function Landing({ onSignIn }) {
 
       <main>
         <section className="hero wrap">
-          <h1>Prepaid power for the grids<br /><span className="soft">the big utilities forgot.</span></h1>
+          <h1><span className="line-mask"><span className="line">Prepaid power for the grids</span></span><span className="line-mask"><span className="line soft">the big utilities forgot.</span></span></h1>
           <p className="hero-sub">Billing and monitoring for solar mini-grids, with every naira and every watt on one ledger.</p>
           <div className="hero-actions">
             <button type="button" className="btn btn-ink" onClick={onSignIn}>Open the live demo</button>
@@ -155,22 +190,22 @@ export function Landing({ onSignIn }) {
 
           <div className="stats" role="group" aria-label="Live demo grid figures">
             <div className="stat">
-              <div className="v num">{fmt(state.pv)} <small>W</small></div>
+              <div className="v num"><CountUp value={state.pv} format={fmt} /> <small>W</small></div>
               <div className="k"><span className="live-dot" aria-hidden="true" />Solar generation</div>
               <div className="d">Seeded demo telemetry{reduce || paused ? ', held still' : ', updates every 3 seconds'}</div>
             </div>
             <div className="stat">
-              <div className="v num">{state.soc}<small>%</small></div>
+              <div className="v num"><CountUp value={state.soc} format={v => String(Math.round(v))} /><small>%</small></div>
               <div className="k">Battery</div>
               <div className="d">Reserve holds past 21:00 at current load</div>
             </div>
             <div className="stat">
-              <div className="v num">{state.meters} <small>/ 100</small></div>
+              <div className="v num"><CountUp value={state.meters} format={v => String(Math.round(v))} /> <small>/ 100</small></div>
               <div className="k">Meters online</div>
               <div className="d">Reporting now across 2 feeders</div>
             </div>
             <div className="stat">
-              <div className="v num">₦{fmt(state.sales)}</div>
+              <div className="v num">₦<CountUp value={state.sales} format={fmt} /></div>
               <div className="k">Sales today</div>
               <div className="d">{state.topups} top-ups, all on the ledger</div>
             </div>
@@ -300,6 +335,6 @@ export function Landing({ onSignIn }) {
           </div>
         </div>
       </footer>
-    </>
+    </div>
   )
 }

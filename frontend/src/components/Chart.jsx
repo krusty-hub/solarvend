@@ -1,4 +1,5 @@
-import React, { useId, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
 import { motion, useReducedMotion } from 'motion/react'
 import { dateTime, timeShort } from '../utils'
 
@@ -420,6 +421,9 @@ export function watHourNow(date = new Date()) {
 // dashed and labeled. Load is measured points when supplied. Callers
 // pass series in hour space: [{ h, v }] with v in watts.
 export function GenerationChart({ genMeasured = [], genExpected = [], loadPoints = [], nowHour, pvNow, ariaLabel }) {
+  const svgRef = useRef(null)
+  const drawnRef = useRef(false)
+  const gradId = useId().replace(/[^a-zA-Z0-9]/g, '')
   const GW = 880
   const GH = 300
   const padL = 58
@@ -446,30 +450,62 @@ export function GenerationChart({ genMeasured = [], genExpected = [], loadPoints
   const nowY = pvNow != null ? Y(pvNow) : null
   const expectedLabelAt = genExpected.length ? genExpected[Math.floor(genExpected.length * 0.72)] : null
   const loadLabelAt = loadPoints.length ? loadPoints.at(-1) : null
+  // One draw-in when the series first render: measured and load draw
+  // left to right, expected fades in, the now dot lands last. Final
+  // states are the default render, so reduced motion and no-JS both
+  // show the finished chart.
+  useEffect(() => {
+    if (drawnRef.current || !svgRef.current) return
+    if (!measuredPath && !expectedPath && !loadPath) return
+    drawnRef.current = true
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const svg = svgRef.current
+    const draw = (sel, dur, delay) => {
+      const el = svg.querySelector(sel)
+      if (!el || typeof el.getTotalLength !== 'function') return
+      const len = el.getTotalLength()
+      gsap.fromTo(el, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: dur, delay, ease: 'power2.out', clearProps: 'strokeDasharray,strokeDashoffset' })
+    }
+    draw('.gc-measured', 0.9, 0.05)
+    draw('.gc-load', 0.9, 0.15)
+    const area = svg.querySelector('.gc-area')
+    if (area) gsap.from(area, { opacity: 0, duration: 0.8, delay: 0.35, ease: 'power2.out' })
+    const exp = svg.querySelector('.gc-expected')
+    if (exp) gsap.from(exp, { opacity: 0, duration: 0.7, delay: 0.55, ease: 'power2.out' })
+    const now = svg.querySelector('.gc-now')
+    if (now) gsap.from(now, { scale: 0, transformOrigin: 'center', duration: 0.45, delay: 0.85, ease: 'back.out(1.6)' })
+  }, [measuredPath, expectedPath, loadPath])
+
   return (
     <div className="chart-box">
-      <svg viewBox={'0 0 ' + GW + ' ' + GH} role="img" aria-label={ariaLabel || 'Line chart of solar generation and load from 06:00 to 19:00 WAT. Measured generation is solid up to now, expected generation is dashed after now.'}>
+      <svg ref={svgRef} viewBox={'0 0 ' + GW + ' ' + GH} role="img" aria-label={ariaLabel || 'Line chart of solar generation and load from 06:00 to 19:00 WAT. Measured generation is solid up to now, expected generation is dashed after now.'}>
+        <defs>
+          <linearGradient id={'gc-grad-' + gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" className="gc-stop-a" />
+            <stop offset="100%" className="gc-stop-b" />
+          </linearGradient>
+        </defs>
         {gridValues.map(v => (
           <g key={v}>
-            <line x1={padL} y1={Y(v)} x2={GW - padR} y2={Y(v)} stroke="#131316" strokeOpacity="0.07" strokeWidth="1" />
-            <text x={padL - 8} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="#5f5f6a">{v === 0 ? '0' : (Math.round(v / 100) / 10) + 'k W'}</text>
+            <line x1={padL} y1={Y(v)} x2={GW - padR} y2={Y(v)} className="gc-grid" strokeWidth="1" />
+            <text x={padL - 8} y={Y(v) + 4} textAnchor="end" fontSize="11" className="gc-label">{v === 0 ? '0' : (Math.round(v / 100) / 10) + 'k W'}</text>
           </g>
         ))}
         {[6, 9, 12, 15, 18].map(h => (
-          <text key={h} x={X(h)} y={GH - 8} textAnchor="middle" fontSize="11" fill="#5f5f6a">{h < 10 ? '0' + h : h}</text>
+          <text key={h} x={X(h)} y={GH - 8} textAnchor="middle" fontSize="11" className="gc-label">{h < 10 ? '0' + h : h}</text>
         ))}
-        {areaPath && <path d={areaPath} fill="#177245" fillOpacity="0.06" />}
-        {loadPath && <path d={loadPath} fill="none" stroke="#85858f" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />}
-        {expectedPath && <path d={expectedPath} fill="none" stroke="#177245" strokeWidth="2" strokeDasharray="5 5" strokeLinecap="round" />}
-        {measuredPath && <path d={measuredPath} fill="none" stroke="#177245" strokeWidth="2.25" strokeLinecap="round" />}
+        {areaPath && <path d={areaPath} className="gc-area" fill={'url(#gc-grad-' + gradId + ')'} />}
+        {loadPath && <path d={loadPath} className="gc-load" fill="none" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />}
+        {expectedPath && <path d={expectedPath} className="gc-expected" fill="none" strokeWidth="2" strokeDasharray="5 5" strokeLinecap="round" />}
+        {measuredPath && <path d={measuredPath} className="gc-measured" fill="none" strokeWidth="2.25" strokeLinecap="round" />}
         {nowInRange && nowY != null && (
-          <g>
-            <circle cx={X(nowHour)} cy={nowY} r="4" fill="#177245" stroke="#ffffff" strokeWidth="2" />
-            <text x={X(nowHour) + 10} y={nowY - 8} fontSize="11.5" fontWeight="600" fill="#131316">now</text>
+          <g className="gc-now">
+            <circle cx={X(nowHour)} cy={nowY} r="4" className="gc-now-dot" strokeWidth="2" />
+            <text x={X(nowHour) + 10} y={nowY - 8} fontSize="11.5" fontWeight="600" className="gc-now-label">now</text>
           </g>
         )}
-        {expectedLabelAt && <text x={X(expectedLabelAt.h)} y={Y(expectedLabelAt.v) - 10} fontSize="11.5" fill="#5f5f6a">expected</text>}
-        {loadLabelAt && <text x={Math.min(X(loadLabelAt.h), GW - padR - 34)} y={Y(loadLabelAt.v) - 8} fontSize="11.5" fill="#5f5f6a">load</text>}
+        {expectedLabelAt && <text x={X(expectedLabelAt.h)} y={Y(expectedLabelAt.v) - 10} fontSize="11.5" className="gc-label">expected</text>}
+        {loadLabelAt && <text x={Math.min(X(loadLabelAt.h), GW - padR - 34)} y={Y(loadLabelAt.v) - 8} fontSize="11.5" className="gc-label">load</text>}
       </svg>
     </div>
   )
