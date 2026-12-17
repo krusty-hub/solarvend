@@ -98,19 +98,19 @@ button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.5;curs
 .nav-links a:hover{color:var(--ink)}
 
 /* ---------- Hero ---------- */
-.hero{padding-top:clamp(40px,5.5vw,64px)}
+.hero{padding-top:clamp(32px,4.5vw,56px)}
 .hero h1{
   font-family:var(--display);font-weight:700;
-  font-size:clamp(38px,5vw,60px);line-height:1.04;letter-spacing:-.035em;
+  font-size:clamp(36px,4.6vw,56px);line-height:1.04;letter-spacing:-.035em;
   margin:0;overflow-wrap:break-word;min-width:0;text-wrap:balance;
 }
 .hero h1 .soft{color:var(--faint)}
 .hero-sub{font-size:17.5px;line-height:1.5;color:var(--muted);max-width:54ch;margin:20px 0 0}
-.hero-actions{display:flex;align-items:center;gap:20px;margin-top:24px;flex-wrap:wrap}
+.hero-actions{display:flex;align-items:center;gap:20px;margin-top:20px;flex-wrap:wrap}
 .hero-note{font-size:13.5px;color:var(--muted);margin-top:12px}
 
-.media{margin:clamp(32px,4vw,44px) 0 0;border-radius:var(--radius);overflow:hidden;box-shadow:var(--ring)}
-.media img{width:100%;height:clamp(220px,27vw,340px);object-fit:cover;object-position:50% 62%}
+.media{margin:clamp(20px,3vw,36px) 0 0;border-radius:var(--radius);overflow:hidden;box-shadow:var(--ring)}
+.media img{width:100%;height:clamp(160px,28svh,340px);object-fit:cover;object-position:50% 62%}
 
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0;border-bottom:1px solid var(--line)}
 .stat{padding:20px 24px 24px;border-left:1px solid var(--line)}
