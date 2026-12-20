@@ -417,7 +417,7 @@ export function Landing({ onSignIn }) {
               <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '14px 0 0', maxWidth: '26ch' }}>Billing and monitoring for solar mini-grids.</p>
             </div>
             <div className="col"><h3>Product</h3><a href="#live">Live grid</a><a href="#how">How it works</a><a href="#roles">Roles</a><a href="#status">Status</a></div>
-            <div className="col"><h3>Demo</h3><button type="button" className="textlink" style={{ border: 0, padding: '4px 0', fontSize: 14, color: 'var(--muted)' }} onClick={onSignIn}>Operator console</button><button type="button" className="textlink" style={{ border: 0, padding: '4px 0', fontSize: 14, color: 'var(--muted)', display: 'block' }} onClick={onSignIn}>Sign in</button></div>
+            <div className="col"><h3>Demo</h3><button type="button" className="textlink" style={{ border: 0, padding: '10px 0', fontSize: 14, color: 'var(--muted)', minHeight: 40 }} onClick={onSignIn}>Operator console</button><button type="button" className="textlink" style={{ border: 0, padding: '10px 0', fontSize: 14, color: 'var(--muted)', display: 'block', minHeight: 40 }} onClick={onSignIn}>Sign in</button></div>
           </div>
           <div className="foot-base">
             <span>SolarVend, demo build. All figures on this page are seeded demo data.</span>

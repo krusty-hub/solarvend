@@ -166,7 +166,7 @@ export function Notice({ status }) {
 // one springs in. Both icons stay mounted, stacked in one grid cell.
 export function IconSwap({ active, iconOff, iconOn, size = 18 }) {
   return (
-    <span className="icon-swap js" aria-hidden="true">
+    <span className="icon-swap" aria-hidden="true">
       <Icon name={iconOff} size={size} className={active ? 'off' : ''} />
       <Icon name={iconOn} size={size} className={active ? '' : 'off'} />
     </span>

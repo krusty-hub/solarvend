@@ -315,7 +315,7 @@ export function BarChart({ bars, formatValue, ariaLabel = 'Bar chart', color }) 
   const max = Math.max(...clean.map(b => b.v), 0.0001)
   const fmt = formatValue || (v => v.toLocaleString('en-NG', { maximumFractionDigits: 2 }))
   const fmtAxis = max < 0.05 && formatValue ? (v => Math.round(v * 1000) + ' Wh') : fmt
-  const bw = 720 / clean.length
+  const bw = (720 - 52 - 16) / clean.length
   return (
     <div className="chart-wrap">
       <svg className="chart-svg" viewBox="0 0 720 240" role="img" aria-label={ariaLabel}>
