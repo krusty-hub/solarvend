@@ -197,7 +197,7 @@ export function Login({ onLogin, onBack }) {
                     value={email} onChange={e => { setEmail(e.target.value); setDemoRole('') }}
                   />
                   {dissolving && (
-                    <span className="clear-ghost js" aria-hidden="true">
+                    <span className="clear-ghost" aria-hidden="true">
                       {dissolving.split(' ').map((word, i) => (
                         <span key={i} className={i < goneWords ? 'gone' : ''}>{word}{i < dissolving.split(' ').length - 1 ? ' ' : ''}</span>
                       ))}
