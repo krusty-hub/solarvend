@@ -119,9 +119,27 @@ export function State({ loading, error, status, empty, emptyText, emptyTitle, em
   if (empty) {
     return <EmptyState icon={emptyIcon || 'info'} title={emptyTitle || 'Nothing here yet'} copy={emptyText || 'Nothing here yet.'} />
   }
-  return children
+  // #12 skeleton blur crossfade: real content blurs in over the
+  // skeleton's place instead of snapping.
+  return <div className="blur-in">{children}</div>
 }
 
+// #7 success check: the check draws itself with weight. Circle draws,
+// tick follows, badge thumps as the stroke lands. pathLength=100 keeps
+// the dash math in CSS. Reduced motion collapses the draw to instant.
+export function DrawnCheck({ size = 18 }) {
+  return (
+    <span className="dc-badge" aria-hidden="true">
+      <svg className="drawn-check" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <circle className="dc-circle" cx="12" cy="12" r="9" pathLength="100" transform="rotate(-90 12 12)" />
+        <path className="dc-tick" d="m8 12.6 2.8 2.8L16.4 9.4" pathLength="100" />
+      </svg>
+    </span>
+  )
+}
+
+// #17 toast asymmetry: arrives as an event (350ms spring rise), leaves
+// as housekeeping (160ms ease-in). #7 drawn check on success.
 export function Notice({ status }) {
   const reduce = useReducedMotion()
   return (
@@ -131,16 +149,67 @@ export function Notice({ status }) {
           key={status.text}
           role={status.failed ? 'alert' : 'status'}
           className={'notice ' + (status.failed ? 'notice-error' : 'notice-ok')}
-          initial={reduce ? false : { opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          initial={reduce ? false : { opacity: 0, y: 8, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, transition: { duration: 0.16, ease: 'easeIn' } }}
+          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 26, duration: 0.35 }}
         >
-          <Icon name={status.failed ? 'alert' : 'check'} size={16} />
+          {status.failed ? <Icon name="alert" size={16} /> : <DrawnCheck size={18} />}
           <span>{status.text}</span>
         </motion.p>
       )}
     </AnimatePresence>
+  )
+}
+
+// #6 icon swap: outgoing icon scales down and blurs while the incoming
+// one springs in. Both icons stay mounted, stacked in one grid cell.
+export function IconSwap({ active, iconOff, iconOn, size = 18 }) {
+  return (
+    <span className="icon-swap js" aria-hidden="true">
+      <Icon name={iconOff} size={size} className={active ? 'off' : ''} />
+      <Icon name={iconOn} size={size} className={active ? '' : 'off'} />
+    </span>
+  )
+}
+
+// #3 text state swap: the new text blurs in with a small rise instead
+// of hard-cutting. Keyed by text so each change replays the swap.
+export function SwapText({ text, className = '' }) {
+  return (
+    <span key={text} className={'swap-text ' + className}>{text}</span>
+  )
+}
+
+// #2 number pop-in: digits pop in staggered with a spring overshoot.
+// On later ticks only the digits that changed re-pop. The wrapper
+// carries the full value for screen readers; digits are decorative.
+export function PopNumber({ value, format }) {
+  const reduce = useReducedMotion()
+  const formatted = format(value)
+  const prevRef = useRef('')
+  const prev = prevRef.current
+  useEffect(() => { prevRef.current = formatted }, [formatted])
+  const chars = [...formatted]
+  const prevChars = [...prev]
+  return (
+    <span className="pop-num" role="img" aria-label={formatted}>
+      <span aria-hidden="true">
+        {chars.map((ch, i) => {
+          const fromRight = chars.length - 1 - i
+          const changed = prevChars[prevChars.length - 1 - fromRight] !== ch
+          return (
+            <span
+              key={formatted + '-' + i}
+              className={'digit' + (!reduce && changed ? ' pop' : '')}
+              style={{ animationDelay: (i * 40) + 'ms' }}
+            >
+              {ch}
+            </span>
+          )
+        })}
+      </span>
+    </span>
   )
 }
 

@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
-import { CountUp } from './common'
+import { IconSwap, PopNumber, SwapText } from './common'
+import { Icon } from './Icon'
 
 gsap.registerPlugin(ScrollTrigger)
 import { useReducedMotion } from 'motion/react'
@@ -32,6 +33,17 @@ const REAL_NOW = [
 ]
 
 const fmt = n => Math.round(n).toLocaleString('en-NG')
+
+// #19 learn-more arrow: on hover the shaft draws in and the arrow
+// opens as it moves, instead of a chevron just shifting pixels.
+function ArrowOpen() {
+  return (
+    <svg className="arrow-open" width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path className="shaft" d="M1 7h13" />
+      <path d="M10 2l5 5-5 5" />
+    </svg>
+  )
+}
 
 function useDemoState() {
   const reduce = useReducedMotion()
@@ -84,9 +96,21 @@ function StatusSection({ features }) {
         <div className="status-col">
           <h3>Coming soon</h3>
           {soon == null ? (
-            <p className="status-note" role="status">The demo backend sleeps when idle and is waking up. The live feature list will appear here as soon as it answers.</p>
+            // #12 skeleton + #14 soft shimmer: rows shaped like the
+            // coming-soon list hold the space while the backend wakes,
+            // then the real list blur-crossfades in (#12, .blur-in).
+            <div role="status" aria-label="The demo backend sleeps when idle and is waking up. The live feature list will appear here as soon as it answers.">
+              <p className="shimmer-text" aria-hidden="true">Waking the demo backend</p>
+              <div className="status-skeleton" aria-hidden="true">
+                <div className="skeleton-row" style={{ width: '86%' }} />
+                <div className="skeleton-row" style={{ width: '72%' }} />
+                <div className="skeleton-row" style={{ width: '79%' }} />
+                <div className="skeleton-row" style={{ width: '64%' }} />
+              </div>
+              <p className="status-note">The demo backend sleeps when idle. The live feature list will appear here as soon as it answers.</p>
+            </div>
           ) : soon.length ? (
-            <ul className="soon">
+            <ul className="soon blur-in">
               {soon.map(item => (
                 <li key={item.key}><span>{item.label}</span><span className="pill pill-accent">Coming soon</span></li>
               ))}
@@ -103,6 +127,8 @@ function StatusSection({ features }) {
 
 export function Landing({ onSignIn }) {
   const rootRef = useRef(null)
+  const mediaRef = useRef(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const features = useFeatures()
   const { state, paused, setPaused, reduce } = useDemoState()
   const nowHour = useMemo(() => watHourNow(), [])
@@ -140,7 +166,8 @@ export function Landing({ onSignIn }) {
     mm.add({ reduceMotion: '(prefers-reduced-motion: reduce)' }, context => {
       if (context.conditions.reduceMotion) return undefined
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-      tl.from('.hero .line', { yPercent: 115, duration: 0.75, stagger: 0.1 })
+      // #13 text reveal: line two trails line one by a beat (120ms).
+      tl.from('.hero .line', { yPercent: 115, duration: 0.75, stagger: 0.12 })
         .from('.hero-sub', { y: 16, autoAlpha: 0, duration: 0.55 }, '-=0.4')
         .from('.hero-actions', { y: 12, autoAlpha: 0, duration: 0.5 }, '-=0.35')
         .from('.hero-note', { autoAlpha: 0, duration: 0.45 }, '-=0.3')
@@ -159,6 +186,48 @@ export function Landing({ onSignIn }) {
     return () => mm.revert()
   }, { scope: rootRef })
 
+  // #1 3D tilt + glare: the hero photo tilts toward the cursor and a
+  // radial glare tracks the pointer. Fine pointers only; touch and
+  // reduced motion get a still photo. Spring reset on leave.
+  useEffect(() => {
+    const el = mediaRef.current
+    if (!el || reduce) return undefined
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return undefined
+    gsap.set(el, { transformPerspective: 900 })
+    const rotX = gsap.quickTo(el, 'rotationX', { duration: 0.5, ease: 'power3.out' })
+    const rotY = gsap.quickTo(el, 'rotationY', { duration: 0.5, ease: 'power3.out' })
+    function onMove(event) {
+      const rect = el.getBoundingClientRect()
+      const x = (event.clientX - rect.left) / rect.width
+      const y = (event.clientY - rect.top) / rect.height
+      rotY((x - 0.5) * 5)
+      rotX((0.5 - y) * 5)
+      el.style.setProperty('--gx', (x * 100) + '%')
+      el.style.setProperty('--gy', (y * 100) + '%')
+      el.classList.add('tilting')
+    }
+    function onLeave() {
+      rotX(0)
+      rotY(0)
+      el.classList.remove('tilting')
+    }
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerleave', onLeave)
+    return () => {
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerleave', onLeave)
+      gsap.set(el, { clearProps: 'transform' })
+    }
+  }, [reduce])
+
+  // Mobile menu: Escape closes, matching the drawer's behavior.
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onKey = event => { if (event.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
+
   return (
     <div className="landing" ref={rootRef}>
       <header className="nav">
@@ -170,6 +239,25 @@ export function Landing({ onSignIn }) {
             <a href="#roles">Roles</a>
             <a href="#status">Status</a>
           </nav>
+          {/* #16 dropdown morph: under 900px the links fold into this
+              button; the menu grows out of its corner, pill radius
+              relaxing to the menu radius. #6 swaps menu/close icons. */}
+          <button
+            type="button"
+            className="nav-menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMenuOpen(v => !v)}
+          >
+            <IconSwap active={menuOpen} iconOff="menu" iconOn="close" size={20} />
+          </button>
+          <div id="mobile-menu" className={'mobile-menu' + (menuOpen ? ' open' : '')} aria-hidden={!menuOpen}>
+            <a href="#live" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>Live grid</a>
+            <a href="#how" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>How it works</a>
+            <a href="#roles" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>Roles</a>
+            <a href="#status" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>Status</a>
+          </div>
           <button type="button" className="btn btn-ink btn-sm" style={{ marginLeft: 8 }} onClick={onSignIn}>Open live demo</button>
         </div>
       </header>
@@ -180,32 +268,33 @@ export function Landing({ onSignIn }) {
           <p className="hero-sub">Billing and monitoring for solar mini-grids, with every naira and every watt on one ledger.</p>
           <div className="hero-actions">
             <button type="button" className="btn btn-ink" onClick={onSignIn}>Open the live demo</button>
-            <a className="textlink" href="#how">See how it works</a>
+            <a className="textlink" href="#how">See how it works <ArrowOpen /></a>
           </div>
           <p className="hero-note">Demo tenant with seeded data. No card required, nothing to install.</p>
 
-          <figure className="media">
+          <figure className="media" ref={mediaRef}>
             <img src="/img/hero-panels.jpg" alt="Rows of solar panels in a mini-grid array under a wide sky" width="1800" height="647" />
+            <span className="media-glare" aria-hidden="true" />
           </figure>
 
           <div className="stats" role="group" aria-label="Live demo grid figures">
             <div className="stat">
-              <div className="v num"><CountUp value={state.pv} format={fmt} /> <small>W</small></div>
+              <div className="v num"><PopNumber value={state.pv} format={fmt} /> <small>W</small></div>
               <div className="k"><span className="live-dot" aria-hidden="true" />Solar generation</div>
-              <div className="d">Seeded demo telemetry{reduce || paused ? ', held still' : ', updates every 3 seconds'}</div>
+              <div className="d"><SwapText text={'Seeded demo telemetry' + (reduce || paused ? ', held still' : ', updates every 3 seconds')} /></div>
             </div>
             <div className="stat">
-              <div className="v num"><CountUp value={state.soc} format={v => String(Math.round(v))} /><small>%</small></div>
+              <div className="v num"><PopNumber value={state.soc} format={v => String(Math.round(v))} /><small>%</small></div>
               <div className="k">Battery</div>
               <div className="d">Reserve holds past 21:00 at current load</div>
             </div>
             <div className="stat">
-              <div className="v num"><CountUp value={state.meters} format={v => String(Math.round(v))} /> <small>/ 100</small></div>
+              <div className="v num"><PopNumber value={state.meters} format={v => String(Math.round(v))} /> <small>/ 100</small></div>
               <div className="k">Meters online</div>
               <div className="d">Reporting now across 2 feeders</div>
             </div>
             <div className="stat">
-              <div className="v num">₦<CountUp value={state.sales} format={fmt} /></div>
+              <div className="v num">₦<PopNumber value={state.sales} format={fmt} /></div>
               <div className="k">Sales today</div>
               <div className="d">{state.topups} top-ups, all on the ledger</div>
             </div>
@@ -226,8 +315,9 @@ export function Landing({ onSignIn }) {
                   <span><i style={{ background: 'var(--faint)' }} />Load</span>
                   <span><i style={{ background: 'repeating-linear-gradient(90deg,var(--green) 0 4px,transparent 4px 7px)' }} />Expected</span>
                 </span>
-                <button type="button" className="btn btn-quiet btn-sm" aria-pressed={paused} onClick={() => setPaused(v => !v)}>
-                  {paused ? 'Resume live updates' : 'Pause live updates'}
+                <button type="button" className="btn btn-quiet btn-sm pause-btn" aria-pressed={paused} onClick={() => setPaused(v => !v)}>
+                  <IconSwap active={paused} iconOff="pause" iconOn="play" size={16} />
+                  <SwapText text={paused ? 'Resume live updates' : 'Pause live updates'} />
                 </button>
               </span>
             </div>
@@ -287,19 +377,19 @@ export function Landing({ onSignIn }) {
           <h2>Three ways in, one set of numbers.</h2>
           <div className="roles">
             <article className="role">
-              <img src="/img/technician.jpg" alt="A technician in a hard hat fitting a prepaid meter" width="1800" height="1202" loading="lazy" />
+              <span className="role-media"><img src="/img/technician.jpg" alt="A technician in a hard hat fitting a prepaid meter" width="1800" height="1202" loading="lazy" /></span>
               <div className="rn">Operator</div>
               <p className="rd2">Runs the grid. Watches generation, battery, feeders, and alerts, and sees sales reconcile in real time.</p>
               <p className="rm"><b>Sees:</b> every meter, every feeder, the full ledger</p>
             </article>
             <article className="role">
-              <img src="/img/agent-home.jpg" alt="A home with rooftop solar panels" width="1800" height="1200" loading="lazy" />
+              <span className="role-media"><img src="/img/agent-home.jpg" alt="A home with rooftop solar panels" width="1800" height="1200" loading="lazy" /></span>
               <div className="rn">Agent</div>
               <p className="rd2">Sells credit in the community from a prepaid float. Every sale draws the float down and lands on the ledger instantly.</p>
               <p className="rm"><b>Sees:</b> float balance, own sales, token history</p>
             </article>
             <article className="role">
-              <img src="/img/customer-panels.jpg" alt="Solar panels at golden hour" width="1800" height="1198" loading="lazy" />
+              <span className="role-media"><img src="/img/customer-panels.jpg" alt="Solar panels at golden hour" width="1800" height="1198" loading="lazy" /></span>
               <div className="rn">Customer</div>
               <p className="rd2">Buys credit, keys in a token, and watches the balance. Low credit is visible before the light goes out, not after.</p>
               <p className="rm"><b>Sees:</b> balance, usage, top-up history</p>
@@ -314,7 +404,7 @@ export function Landing({ onSignIn }) {
           <p>Open the demo and watch a seeded grid sell power, charge its battery, and reconcile every naira.</p>
           <div className="hero-actions">
             <button type="button" className="btn btn-ink" onClick={onSignIn}>Open the live demo</button>
-            <button type="button" className="textlink" onClick={onSignIn}>Sign in to the demo</button>
+            <button type="button" className="textlink" onClick={onSignIn}>Sign in to the demo <ArrowOpen /></button>
           </div>
         </section>
       </main>
