@@ -132,6 +132,15 @@ def _seed_tenant(db, config_path):
                                "customer", customer["id"] if customer else None))
             for meter_id, label, kind, customer_id in meters:
                 data["meters"].setdefault(meter_id, demo_key(f"meter:{meter_id}"))
+                # On redeploys every meter already exists. Skipping the
+                # inserts (and the per-meter password hashing below)
+                # keeps the seed transaction short and write-free, so
+                # it cannot deadlock against the previous instance's
+                # live telemetry ingest.
+                if db.execute(
+                    "SELECT 1 FROM meters WHERE id=%s", (meter_id,)
+                ).fetchone():
+                    continue
                 balance = 25_000_000 if kind == "customer" else 0
                 inserted = db.execute(
                     """INSERT INTO meters(id,label,feeder,kind,balance,desired_on,
@@ -219,16 +228,16 @@ def seed_demo():
         lock_db.execute("SELECT pg_advisory_lock(%s)", (SEED_LOCK_KEY,))
         try:
             migrate()
-            for attempt in range(1, 5):
+            for attempt in range(1, 7):
                 try:
                     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as db:
                         data, demo_passwords = _seed_tenant(db, config_path)
                     break
                 except (DeadlockDetected, SerializationFailure):
-                    if attempt == 4:
+                    if attempt == 6:
                         raise
-                    print(f"Seed hit a database conflict, retrying ({attempt}/3).")
-                    time.sleep(attempt)
+                    print(f"Seed hit a database conflict, retrying ({attempt}/5).")
+                    time.sleep(min(attempt * 2, 10) + secrets.randbelow(3))
         finally:
             lock_db.execute("SELECT pg_advisory_unlock(%s)", (SEED_LOCK_KEY,))
     config_path.write_text(json.dumps(data, indent=2))
