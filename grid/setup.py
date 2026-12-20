@@ -25,7 +25,7 @@ from psycopg.rows import dict_row
 
 from .config import DATABASE_URL, ENV, LOCAL, MQTT_PORT, ROOT, config
 from .ledger import get_account, post_entry
-from .security import encrypt_secret, hash_password
+from .security import encrypt_secret, hash_password, verify_password
 
 DEMO_SEED = os.environ.get("SOLARVEND_DEMO_SEED", "")
 
@@ -41,6 +41,12 @@ def demo_key(label, nbytes=32):
 
 
 def demo_password(email):
+    # SOLARVEND_DEMO_PASSWORD pins one shared password for every demo
+    # account (hosted demo convenience). Unset keeps the per-account
+    # derived or random passwords below.
+    override = os.environ.get("SOLARVEND_DEMO_PASSWORD", "")
+    if override:
+        return override
     if not DEMO_SEED:
         return secrets.token_urlsafe(12)
     digest = hmac.new(
@@ -173,7 +179,20 @@ def _seed_tenant(db, config_path):
              first_customer["id"] if first_customer else None, None),
             ("agent@demo.solarvend.local", "Demo Agent", "agent", None, agent["id"]),
         ):
-            if db.execute("SELECT 1 FROM users WHERE email=%s", (email,)).fetchone():
+            existing = db.execute(
+                "SELECT password_hash FROM users WHERE email=%s", (email,)
+            ).fetchone()
+            if existing:
+                # Keep demo logins in sync with the configured demo
+                # password so a password change takes effect on the
+                # next seed run instead of only on a fresh database.
+                password = demo_password(email)
+                demo_passwords[email] = password
+                if not verify_password(existing["password_hash"], password):
+                    db.execute(
+                        "UPDATE users SET password_hash=%s WHERE email=%s",
+                        (hash_password(password), email),
+                    )
                 continue
             password = demo_password(email)
             demo_passwords[email] = password
