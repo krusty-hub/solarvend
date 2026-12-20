@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
 import { featureOf, isComingSoon, post, useFeatures } from '../api'
 import { Wordmark } from './Wordmark'
 import { Icon } from './Icon'
-import { ComingSoon, Notice, useNotice } from './common'
+import { ComingSoon, DrawnCheck, IconSwap, Notice, SwapText, useNotice } from './common'
 
 // v3 login: split screen, form first. Auth logic unchanged: sign in,
 // password reset, reset accept, invite accept. Demo rows prefill the
@@ -52,7 +53,8 @@ function PasswordField({ label, name, autoComplete }) {
           aria-pressed={shown}
           onClick={() => setShown(v => !v)}
         >
-          <Icon name={shown ? 'eyeOff' : 'eye'} size={18} />
+          {/* #6 icon swap: eye blurs out as eye-off springs in */}
+          <IconSwap active={shown} iconOff="eye" iconOn="eyeOff" size={18} />
         </button>
       </span>
     </label>
@@ -68,6 +70,11 @@ export function Login({ onLogin, onBack }) {
   const [status, notice] = useNotice()
   const features = useFeatures()
   const emailSoon = isComingSoon(features, 'email_smtp')
+  const reduce = useReducedMotion()
+  const emailRef = useRef(null)
+  const [shake, setShake] = useState(false)
+  const [dissolving, setDissolving] = useState('')
+  const [goneWords, setGoneWords] = useState(0)
 
   function switchMode(next) {
     setMode(next)
@@ -104,12 +111,42 @@ export function Login({ onLogin, onBack }) {
         setMode('login')
       }
     } catch (err) {
+      // #10 decaying shake: the card shakes -8, +6, -4, +2, 0. Focus
+      // stays in the field; the error notice lands below. Reduced
+      // motion collapses the shake to nothing via the global block.
+      setShake(true)
       notice.fail(err.status === 503 && mode === 'forgot'
         ? 'Coming soon: password reset email is not switched on yet. Contact your operator admin for help.'
         : err)
     } finally {
       setBusy(false)
     }
+  }
+
+  // #11 word-dissolve clear: words fade out one by one with a blur
+  // and shadow trail, then the field empties and focus returns.
+  // Under 300ms total; reduced motion clears instantly.
+  function clearEmail() {
+    if (!email) return
+    if (reduce) {
+      setEmail('')
+      setDemoRole('')
+      emailRef.current?.focus()
+      return
+    }
+    const words = email.split(' ')
+    setDissolving(email)
+    setGoneWords(0)
+    words.forEach((_, i) => {
+      setTimeout(() => setGoneWords(i + 1), i * 30)
+    })
+    setTimeout(() => {
+      setEmail('')
+      setDemoRole('')
+      setDissolving('')
+      setGoneWords(0)
+      emailRef.current?.focus()
+    }, words.length * 30 + 200)
   }
 
   const [heading, sub] = copy[mode]
@@ -127,9 +164,10 @@ export function Login({ onLogin, onBack }) {
           )}
         </div>
 
-        <div className="login-box">
-          <h1>{heading}</h1>
-          <p className="sub">{sub}</p>
+        <div className={'login-box' + (shake ? ' shake' : '')} onAnimationEnd={() => setShake(false)}>
+          {/* #3 blur swaps: heading and sub crossfade on mode change */}
+          <h1><SwapText text={heading} /></h1>
+          <p className="sub"><SwapText text={sub} /></p>
 
           <div className="mode-tabs" role="tablist" aria-label="Sign in options">
             {TABS.map(([value, labelText]) => (
@@ -151,10 +189,26 @@ export function Login({ onLogin, onBack }) {
             {(mode === 'login' || mode === 'forgot') && (
               <label className="field">
                 <span className="field-label">Email</span>
-                <input
-                  name="email" type="email" autoComplete="email" required placeholder="you@example.com"
-                  value={email} onChange={e => { setEmail(e.target.value); setDemoRole('') }}
-                />
+                <span className="clear-wrap">
+                  <input
+                    ref={emailRef}
+                    className={dissolving ? 'dissolving' : ''}
+                    name="email" type="email" autoComplete="email" required placeholder="you@example.com"
+                    value={email} onChange={e => { setEmail(e.target.value); setDemoRole('') }}
+                  />
+                  {dissolving && (
+                    <span className="clear-ghost js" aria-hidden="true">
+                      {dissolving.split(' ').map((word, i) => (
+                        <span key={i} className={i < goneWords ? 'gone' : ''}>{word}{i < dissolving.split(' ').length - 1 ? ' ' : ''}</span>
+                      ))}
+                    </span>
+                  )}
+                  {email && !dissolving && (
+                    <button type="button" className="clear-btn" aria-label="Clear email" onClick={clearEmail}>
+                      <Icon name="close" size={14} />
+                    </button>
+                  )}
+                </span>
               </label>
             )}
             {mode === 'invite' && (
@@ -179,7 +233,7 @@ export function Login({ onLogin, onBack }) {
             {mode === 'forgot' && emailSoon && <p className="small" style={{ marginTop: 10 }}>Contact your operator admin to reset your password.</p>}
             <Notice status={status} />
             <button type="submit" className="btn btn-primary" disabled={busy || (mode === 'forgot' && emailSoon)}>
-              {mode === 'forgot' && emailSoon ? 'Coming soon' : busy ? 'Signing in...' : mode === 'login' ? 'Sign in' : mode === 'forgot' ? 'Send reset instructions' : mode === 'invite' ? 'Accept invite' : 'Update password'}
+              <SwapText text={mode === 'forgot' && emailSoon ? 'Coming soon' : busy ? 'Signing in...' : mode === 'login' ? 'Sign in' : mode === 'forgot' ? 'Send reset instructions' : mode === 'invite' ? 'Accept invite' : 'Update password'} />
             </button>
             <p className="small" role="status" style={{ marginTop: 12 }}>
               {busy ? 'The demo backend sleeps when idle, so the first sign-in can take up to a minute while it wakes.' : ''}
@@ -197,7 +251,12 @@ export function Login({ onLogin, onBack }) {
               {DEMO_ROLES.map(role => (
                 <div className="demo-row" key={role.id}>
                   <div><div className="dn">{role.label}</div><div className="dm">{role.detail}</div></div>
-                  <button type="button" className="use" aria-pressed={demoRole === role.id} onClick={() => pickRole(role)}>Use</button>
+                  {/* #20 self-drawing check: the pressed toggle draws
+                      its check in (no literal checkbox exists here) */}
+                  <button type="button" className="use" aria-pressed={demoRole === role.id} onClick={() => pickRole(role)}>
+                    {demoRole === role.id && <DrawnCheck size={15} />}
+                    Use
+                  </button>
                 </div>
               ))}
             </div>
