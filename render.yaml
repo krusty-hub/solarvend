@@ -12,9 +12,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: solarvend-db
-          property: connectionString
+        sync: false
       - key: SOLARVEND_ENV
         value: demo
       - key: SESSION_COOKIE_SECURE
@@ -36,8 +34,3 @@ services:
       - key: APP_BASE_URL
         sync: false
 
-databases:
-  - name: solarvend-db
-    plan: free
-    databaseName: solarvend
-    user: solarvend
