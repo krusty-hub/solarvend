@@ -20,7 +20,7 @@ Demo accounts:
 | Customer | customer@demo.solarvend.local |
 | Agent | agent@demo.solarvend.local |
 
-Demo passwords are shared with reviewers directly. The demo tenant is
+All three demo accounts share the password `moon12345678`. The demo tenant is
 isolated: its free credit exists only inside the flagged demo tenant and
 cannot touch production tenants. Telemetry comes from the simulator
 fleet, 20 meters driven live with a WAT solar curve and battery
